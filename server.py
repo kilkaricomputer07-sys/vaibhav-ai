@@ -1,3 +1,4 @@
+
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from http.cookies import SimpleCookie
@@ -31,7 +32,6 @@ GOOGLE_CLIENT_ID = (
 
 DEVELOPER_NAME = "Vaibhav Kumar Jha"
 
-# SESSION_SECRET ko Render Environment me set karna hai.
 SESSION_SECRET = os.environ.get("SESSION_SECRET")
 
 if not SESSION_SECRET:
@@ -46,6 +46,11 @@ client = genai.Client(api_key=API_KEY)
 request_log = {}
 
 SESSION_DAYS = 14
+
+MAX_IMAGE_SIZE = 20 * 1024 * 1024
+
+# Base64 image + JSON data ke liye 28 MB
+MAX_REQUEST_SIZE = 28 * 1024 * 1024
 
 
 # =====================================
@@ -190,14 +195,20 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
     # READ REQUEST BODY
     # =================================
 
-    def read_json(self, maximum_size=8 * 1024 * 1024):
+    def read_json(self, maximum_size=MAX_REQUEST_SIZE):
 
-        length = int(self.headers.get("Content-Length", 0))
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except (TypeError, ValueError):
+            raise ValueError("Invalid request size")
 
         if length <= 0 or length > maximum_size:
             raise ValueError("Invalid request size")
 
         raw_data = self.rfile.read(length)
+
+        if len(raw_data) != length:
+            raise ValueError("Incomplete request data")
 
         return json.loads(raw_data.decode("utf-8"))
 
@@ -377,7 +388,11 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
         try:
             data = self.read_json(8 * 1024 * 1024)
 
-            chats = data.get("chats", [])
+            # Single chat aur old chats-list dono support
+            if isinstance(data.get("chats"), list):
+                chats = data["chats"]
+            else:
+                chats = [data]
 
             if not isinstance(chats, list):
                 self.send_json({
@@ -401,8 +416,14 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                         if not isinstance(chat, dict):
                             continue
 
-                        chat_id = str(chat.get("id", ""))[:100]
-                        title = str(chat.get("title", "New Chat"))[:200]
+                        chat_id = str(
+                            chat.get("id") or chat.get("chat_id") or ""
+                        )[:100]
+
+                        title = str(
+                            chat.get("title", "New Chat")
+                        )[:200]
+
                         messages = chat.get("messages", [])
 
                         if not chat_id:
@@ -601,7 +622,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
 
             contents = [prompt]
 
-            # IMAGE PROCESSING
+            # IMAGE PROCESSING - 20 MB
 
             if image_data:
 
@@ -632,14 +653,21 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                     }, 400)
                     return
 
+                # Encoded data ki length check
+                if len(encoded_image) > ((MAX_IMAGE_SIZE + 2) // 3) * 4:
+                    self.send_json({
+                        "error": "Image must be 20 MB or less."
+                    }, 413)
+                    return
+
                 image_bytes = base64.b64decode(
                     encoded_image,
                     validate=True
                 )
 
-                if len(image_bytes) > 5 * 1024 * 1024:
+                if len(image_bytes) > MAX_IMAGE_SIZE:
                     self.send_json({
-                        "error": "Image must be less than 5 MB."
+                        "error": "Image must be 20 MB or less."
                     }, 413)
                     return
 
@@ -714,6 +742,7 @@ print("       VAIBHAV AI SERVER")
 print("===================================")
 print("Server running on port:", PORT)
 print("Developer:", DEVELOPER_NAME)
+print("Maximum image size: 20 MB")
 print("Stop server: CTRL + C")
 
 server = ThreadingHTTPServer(
