@@ -1,6 +1,6 @@
 
 /* ==============================
-   VAIBHAV AI - MAIN DESIGN
+   VAIBHAV AI - RESPONSIVE DESIGN
 ================================ */
 
 * {
@@ -9,11 +9,15 @@
     box-sizing: border-box;
 }
 
-body {
+html, body {
+    width: 100%;
+    height: 100%;
     font-family: Arial, Helvetica, sans-serif;
     background: #ffffff;
     color: #252525;
-    height: 100vh;
+}
+
+body {
     overflow: hidden;
 }
 
@@ -23,12 +27,14 @@ button {
     font-family: inherit;
 }
 
-/* APP CONTAINER */
+/* APP */
 
 .app-container {
     display: flex;
     height: 100vh;
+    height: 100dvh;
     width: 100%;
+    overflow: hidden;
 }
 
 /* SIDEBAR */
@@ -36,7 +42,7 @@ button {
 .sidebar {
     width: 260px;
     min-width: 260px;
-    height: 100vh;
+    height: 100%;
     background: #f7f8fa;
     border-right: 1px solid #e8e8e8;
     padding: 22px 15px;
@@ -73,13 +79,12 @@ button {
 
 .new-chat {
     background: white;
-    border: 1px solid #dddddd;
+    border: 1px solid #ddd;
     padding: 13px;
     border-radius: 10px;
     text-align: left;
     font-size: 14px;
     color: #333;
-    transition: 0.2s;
 }
 
 .new-chat i {
@@ -91,7 +96,7 @@ button {
     background: #edf3ff;
 }
 
-/* CHAT HISTORY */
+/* HISTORY */
 
 .history-section {
     margin-top: 30px;
@@ -127,7 +132,7 @@ button {
     background: #e9edf5;
 }
 
-/* SIDEBAR PROFILE */
+/* PROFILE */
 
 .sidebar-bottom {
     border-top: 1px solid #e5e5e5;
@@ -162,18 +167,18 @@ button {
     font-size: 11px;
 }
 
-/* MAIN CONTENT */
+/* MAIN */
 
 .main-content {
     flex: 1;
-    height: 100vh;
+    height: 100%;
     display: flex;
     flex-direction: column;
     position: relative;
     min-width: 0;
 }
 
-/* TOP BAR */
+/* TOPBAR */
 
 .topbar {
     height: 65px;
@@ -181,8 +186,9 @@ button {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
     padding: 0 25px;
-    border-bottom: 1px solid #eeeeee;
+    border-bottom: 1px solid #eee;
     background: white;
 }
 
@@ -211,19 +217,17 @@ button {
     font-size: 12px;
 }
 
-.share-btn:hover {
-    background: #f3f5f8;
-}
-
 /* CHAT AREA */
 
 .chat-area {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 35px 20px;
     display: flex;
     flex-direction: column;
     align-items: center;
+    scroll-behavior: smooth;
 }
 
 .welcome-screen {
@@ -280,13 +284,6 @@ button {
     align-items: center;
     gap: 13px;
     text-align: left;
-    transition: 0.2s;
-}
-
-.suggestion:hover {
-    background: #f4f7ff;
-    border-color: #b7caff;
-    transform: translateY(-2px);
 }
 
 .suggestion > i {
@@ -331,22 +328,60 @@ button {
     width: fit-content;
 }
 
+/* AI ANSWER BOX */
+
 .ai-message {
-    padding: 12px 5px;
+    background: #eaf7ed;
+    border: 1px solid #d3ead8;
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin: 18px 0;
+    line-height: 1.8;
+    color: #243b2b;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
 }
 
-/* INPUT SECTION */
+.ai-message p {
+    margin: 8px 0;
+}
+
+.ai-message strong {
+    color: #176b35;
+    font-weight: 700;
+}
+
+.ai-message ul,
+.ai-message ol {
+    padding-left: 24px;
+    margin: 10px 0;
+}
+
+.ai-message li {
+    margin: 5px 0;
+}
+
+.ai-message h1,
+.ai-message h2,
+.ai-message h3 {
+    color: #176b35;
+    margin: 12px 0 8px;
+}
+
+/* INPUT */
 
 .input-section {
     width: 100%;
     padding: 12px 20px 15px;
     background: white;
+    flex-shrink: 0;
 }
 
 .input-box {
     max-width: 760px;
     margin: auto;
-    border: 1px solid #dddddd;
+    border: 1px solid #ddd;
     border-radius: 17px;
     padding: 13px 15px;
     box-shadow: 0 3px 15px rgba(0,0,0,0.05);
@@ -354,7 +389,6 @@ button {
 
 .input-box:focus-within {
     border-color: #9ab7ff;
-    box-shadow: 0 3px 18px rgba(37,99,235,0.10);
 }
 
 textarea {
@@ -403,21 +437,11 @@ textarea::placeholder {
 .send-btn {
     width: 37px;
     height: 37px;
+    flex-shrink: 0;
     border-radius: 50%;
     background: #2563eb;
     color: white;
     font-size: 16px;
-    transition: 0.2s;
-}
-
-.send-btn:hover {
-    background: #174bbd;
-    transform: scale(1.05);
-}
-
-.send-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
 }
 
 .disclaimer {
@@ -427,14 +451,17 @@ textarea::placeholder {
     margin-top: 10px;
 }
 
-/* MOBILE RESPONSIVE */
+/* MOBILE */
 
 @media (max-width: 700px) {
 
     .sidebar {
         position: fixed;
+        top: 0;
+        bottom: 0;
         left: -270px;
-        z-index: 10;
+        z-index: 100;
+        height: 100%;
         box-shadow: 5px 0 20px rgba(0,0,0,0.1);
     }
 
@@ -447,26 +474,122 @@ textarea::placeholder {
     }
 
     .topbar {
-        padding: 0 15px;
+        height: 56px;
+        min-height: 56px;
+        padding: 0 12px;
+        gap: 8px;
+    }
+
+    .model-name {
+        font-size: 14px;
+    }
+
+    .share-btn {
+        padding: 7px 9px;
+        font-size: 11px;
+    }
+
+    .chat-area {
+        padding: 18px 10px;
     }
 
     .welcome-screen h1 {
-        font-size: 23px;
+        font-size: 22px;
+    }
+
+    .welcome-screen > p {
+        font-size: 12px;
+        margin-bottom: 20px;
+    }
+
+    .welcome-logo {
+        width: 52px;
+        height: 52px;
+        font-size: 24px;
     }
 
     .suggestions {
         grid-template-columns: 1fr;
+        width: 100%;
+        gap: 8px;
     }
 
-    .chat-area {
-        padding: 20px 12px;
+    .suggestion {
+        padding: 12px;
+    }
+
+    .messages {
+        width: 100%;
+    }
+
+    .message {
+        font-size: 14px;
+        max-width: 100%;
+    }
+
+    .user-message {
+        max-width: 90%;
+    }
+
+    .ai-message {
+        padding: 14px;
+        border-radius: 12px;
+        margin: 14px 0;
     }
 
     .input-section {
+        padding: 8px 9px 10px;
+    }
+
+    .input-box {
         padding: 10px;
+        border-radius: 14px;
+    }
+
+    textarea {
+        font-size: 14px;
+        min-height: 32px;
+    }
+
+    .input-right {
+        gap: 8px;
+    }
+
+    .model-label {
+        font-size: 10px;
+    }
+
+    .send-btn {
+        width: 34px;
+        height: 34px;
+        font-size: 14px;
+    }
+
+    .disclaimer {
+        font-size: 9px;
+        margin-top: 7px;
+    }
+}
+
+/* SMALL PHONES */
+
+@media (max-width: 380px) {
+
+    .model-name {
+        font-size: 12px;
     }
 
     .share-btn {
-        padding: 8px;
+        font-size: 10px;
+        padding: 6px;
+    }
+
+    .model-label {
+        display: none;
+    }
+
+    .ai-message {
+        padding: 12px;
+        font-size: 13px;
     }
 }
