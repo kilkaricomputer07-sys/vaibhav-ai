@@ -768,4 +768,4 @@ async function initializeApp() {
 window.addEventListener("load", async function () {
     initializeGoogleLogin();
     await initializeApp();
-});
+}); 
