@@ -1,175 +1,385 @@
-
 <!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VAIBHAV AI - Your Personal AI</title>
 
-    <link rel="stylesheet" href="style.css">
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<html lang="en"> <head>     <meta charset="UTF-8">     <meta name="viewport" content="width=device-width, initial-scale=1.0">     <title>VAIBHAV AI - Your Personal AI</title>
+
+
+<link rel="stylesheet" href="style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+
 </head>
 
 <body>
 
-    <div class="app-container">
+<div class="app-container">
 
-        <!-- Sidebar -->
-        <aside class="sidebar" id="sidebar">
 
-            <div class="logo">
-                <div class="logo-icon">
-                    <i class="fa-solid fa-brain"></i>
-                </div>
-                <span>VAIBHAV <b>AI</b></span>
-            </div>
+<!-- Sidebar -->
+<aside class="sidebar" id="sidebar">
 
-            <button class="new-chat" id="newChat">
-                <i class="fa-solid fa-plus"></i>
-                New Chat
-            </button>
-
-            <div class="history-section">
-                <p class="history-title">Recent Chats</p>
-                <div id="chatHistory">
-                    <p class="empty-history">Your chats will appear here.</p>
-                </div>
-            </div>
-
-            <div class="sidebar-bottom">
-                <div class="profile">
-                    <div class="profile-avatar">V</div>
-                    <div>
-                        <strong>VAIBHAV AI</strong>
-                        <small>Personal Assistant</small>
-                    </div>
-                </div>
-            </div>
-
-        </aside>
-
-        <!-- Main Chat Area -->
-        <main class="main-content">
-
-            <header class="topbar">
-                <button class="menu-btn" id="menuBtn">
-                    <i class="fa-solid fa-bars"></i>
-                </button>
-
-                <div class="model-name">
-                    VAIBHAV AI <i class="fa-solid fa-chevron-down"></i>
-                </div>
-
-                <button class="share-btn" id="shareBtn">
-                    <i class="fa-solid fa-share-nodes"></i>
-                    Share
-                </button>
-
-                <div id="googleLogin"></div>
-
-            </header>
-
-            <!-- Chat Messages -->
-            <section class="chat-area" id="chatArea">
-
-                <div class="welcome-screen" id="welcomeScreen">
-
-                    <div class="welcome-logo">
-                        <i class="fa-solid fa-brain"></i>
-                    </div>
-
-                    <h1>Welcome to <span>VAIBHAV AI</span></h1>
-
-                    <p>Your intelligent personal AI assistant.</p>
-
-                    <div class="suggestions">
-
-                        <button class="suggestion" data-prompt="Python kya hai?">
-                            <i class="fa-brands fa-python"></i>
-                            <span>
-                                <strong>Learn Python</strong>
-                                <small>Explore programming</small>
-                            </span>
-                        </button>
-
-                        <button class="suggestion" data-prompt="Mujhe ek website banane mein madad karo.">
-                            <i class="fa-solid fa-code"></i>
-                            <span>
-                                <strong>Write Code</strong>
-                                <small>Create something new</small>
-                            </span>
-                        </button>
-
-                        <button class="suggestion" data-prompt="Artificial Intelligence kya hai?">
-                            <i class="fa-solid fa-lightbulb"></i>
-                            <span>
-                                <strong>Learn AI</strong>
-                                <small>Understand technology</small>
-                            </span>
-                        </button>
-
-                        <button class="suggestion" data-prompt="Mere liye ek study plan banao.">
-                            <i class="fa-solid fa-book-open"></i>
-                            <span>
-                                <strong>Study Plan</strong>
-                                <small>Plan your learning</small>
-                            </span>
-                        </button>
-
-                    </div>
-                </div>
-
-                <div class="messages" id="messages"></div>
-
-            </section>
-
-            <!-- Message Input -->
-            <footer class="input-section">
-
-                <div class="input-box">
-
-                    <textarea
-                        id="userInput"
-                        placeholder="Message VAIBHAV AI..."
-                        rows="1"
-                    ></textarea>
-
-                    <div class="input-actions">
-
-                        <button class="attach-btn" title="Attach">
-                            <i class="fa-solid fa-paperclip"></i>
-                        </button>
-
-                     <div class="input-right">
-    <span class="model-label">Gemini AI</span>
-
-    <input type="file" id="imageUpload" accept="image/*" hidden>
-
-    <button id="uploadBtn" class="send-btn" title="Upload Image">
-        <i class="fa-solid fa-image"></i>
-    </button>
-
-    <button id="sendBtn" class="send-btn" title="Send Message">
-        <i class="fa-solid fa-arrow-up"></i>
-    </button>
-</div>
-
-                    </div>
-
-                </div>
-
-                <p class="disclaimer">
-                    VAIBHAV AI can make mistakes. Verify important information.
-                </p>
-
-            </footer>
-
-        </main>
-
+    <div class="logo">
+        <div class="logo-icon">
+            <i class="fa-solid fa-brain"></i>
+        </div>
+        <span>VAIBHAV <b>AI</b></span>
     </div>
 
-    <script src="script.js"></script>
+    <button class="new-chat" id="newChat">
+        <i class="fa-solid fa-plus"></i>
+        New Chat
+    </button>
+
+    <!-- Photo Studio Button -->
+    <button class="new-chat" id="photoStudioBtn">
+        <i class="fa-solid fa-camera"></i>
+        AI Photo Studio
+    </button>
+
+    <div class="history-section">
+        <p class="history-title">Recent Chats</p>
+        <div id="chatHistory">
+            <p class="empty-history">Your chats will appear here.</p>
+        </div>
+    </div>
+
+    <div class="sidebar-bottom">
+        <div class="profile">
+            <div class="profile-avatar">V</div>
+            <div>
+                <strong>VAIBHAV AI</strong>
+                <small>Personal Assistant</small>
+            </div>
+        </div>
+    </div>
+
+</aside>
+
+<!-- Main Content -->
+<main class="main-content">
+
+    <header class="topbar">
+
+        <button class="menu-btn" id="menuBtn">
+            <i class="fa-solid fa-bars"></i>
+        </button>
+
+        <div class="model-name">
+            VAIBHAV AI <i class="fa-solid fa-chevron-down"></i>
+        </div>
+
+        <button class="share-btn" id="shareBtn">
+            <i class="fa-solid fa-share-nodes"></i>
+            Share
+        </button>
+
+        <div id="googleLogin"></div>
+
+    </header>
+
+    <!-- CHAT SECTION -->
+    <section id="chatSection">
+
+        <section class="chat-area" id="chatArea">
+
+            <div class="welcome-screen" id="welcomeScreen">
+
+                <div class="welcome-logo">
+                    <i class="fa-solid fa-brain"></i>
+                </div>
+
+                <h1>Welcome to <span>VAIBHAV AI</span></h1>
+
+                <p>Your intelligent personal AI assistant.</p>
+
+                <div class="suggestions">
+
+                    <button class="suggestion" data-prompt="Python kya hai?">
+                        <i class="fa-brands fa-python"></i>
+                        <span>
+                            <strong>Learn Python</strong>
+                            <small>Explore programming</small>
+                        </span>
+                    </button>
+
+                    <button class="suggestion" data-prompt="Mujhe ek website banane mein madad karo.">
+                        <i class="fa-solid fa-code"></i>
+                        <span>
+                            <strong>Write Code</strong>
+                            <small>Create something new</small>
+                        </span>
+                    </button>
+
+                    <button class="suggestion" data-prompt="Artificial Intelligence kya hai?">
+                        <i class="fa-solid fa-lightbulb"></i>
+                        <span>
+                            <strong>Learn AI</strong>
+                            <small>Understand technology</small>
+                        </span>
+                    </button>
+
+                    <button class="suggestion" data-prompt="Mere liye ek study plan banao.">
+                        <i class="fa-solid fa-book-open"></i>
+                        <span>
+                            <strong>Study Plan</strong>
+                            <small>Plan your learning</small>
+                        </span>
+                    </button>
+
+                </div>
+            </div>
+
+            <div class="messages" id="messages"></div>
+
+        </section>
+
+        <!-- Chat Input -->
+        <footer class="input-section">
+
+            <div class="input-box">
+
+                <textarea
+                    id="userInput"
+                    placeholder="Message VAIBHAV AI..."
+                    rows="1"
+                ></textarea>
+
+                <div class="input-actions">
+
+                    <button class="attach-btn" title="Attach">
+                        <i class="fa-solid fa-paperclip"></i>
+                    </button>
+
+                    <div class="input-right">
+
+                        <span class="model-label">Gemini AI</span>
+
+                        <input type="file" id="imageUpload" accept="image/*" hidden>
+
+                        <button id="uploadBtn" class="send-btn" title="Upload Image">
+                            <i class="fa-solid fa-image"></i>
+                        </button>
+
+                        <button id="sendBtn" class="send-btn" title="Send Message">
+                            <i class="fa-solid fa-arrow-up"></i>
+                        </button>
+
+                    </div>
+                </div>
+            </div>
+
+            <p class="disclaimer">
+                VAIBHAV AI can make mistakes. Verify important information.
+            </p>
+
+        </footer>
+
+    </section>
+
+    <!-- AI PHOTO STUDIO SECTION -->
+    <section id="photoStudioSection" style="display:none;">
+
+        <div class="photo-studio-header">
+            <h1><i class="fa-solid fa-wand-magic-sparkles"></i> AI Photo Studio</h1>
+            <p>Edit photos and generate new images with VAIBHAV AI.</p>
+        </div>
+
+        <!-- Studio Tabs -->
+        <div class="photo-studio-tabs">
+
+            <button class="photo-tab active" id="editorTab">
+                <i class="fa-solid fa-image"></i>
+                Photo Editor
+            </button>
+
+            <button class="photo-tab" id="generatorTab">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                AI Image Generator
+            </button>
+
+        </div>
+
+        <!-- PHOTO EDITOR -->
+        <div id="photoEditorPanel">
+
+            <h2>Photo Editor</h2>
+
+            <div class="editor-upload-area">
+
+                <input
+                    type="file"
+                    id="editorImageUpload"
+                    accept="image/*"
+                    hidden
+                >
+
+                <button id="chooseEditorImage">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    Upload Photo
+                </button>
+
+                <p>Choose a JPG, PNG or WEBP image.</p>
+
+            </div>
+
+            <div class="editor-workspace">
+
+                <div class="editor-preview">
+                    <canvas id="editorCanvas"></canvas>
+                    <p id="editorPlaceholder">Your photo will appear here.</p>
+                </div>
+
+                <div class="editor-tools">
+
+                    <h3>Editing Tools</h3>
+
+                    <label>
+                        Brightness
+                        <input type="range" id="brightnessControl" min="0" max="200" value="100">
+                    </label>
+
+                    <label>
+                        Contrast
+                        <input type="range" id="contrastControl" min="0" max="200" value="100">
+                    </label>
+
+                    <label>
+                        Saturation
+                        <input type="range" id="saturationControl" min="0" max="200" value="100">
+                    </label>
+
+                    <label>
+                        Grayscale
+                        <input type="range" id="grayscaleControl" min="0" max="100" value="0">
+                    </label>
+
+                    <div class="editor-buttons">
+
+                        <button id="rotateImage">
+                            <i class="fa-solid fa-rotate-right"></i>
+                            Rotate
+                        </button>
+
+                        <button id="flipImage">
+                            <i class="fa-solid fa-arrows-left-right"></i>
+                            Flip
+                        </button>
+
+                        <button id="resetEditor">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            Reset
+                        </button>
+
+                        <button id="downloadEditedImage">
+                            <i class="fa-solid fa-download"></i>
+                            Download
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="advanced-editor-tools">
+
+                <h3>More Editing Features</h3>
+
+                <button id="cropImage">
+                    <i class="fa-solid fa-crop"></i>
+                    Crop
+                </button>
+
+                <button id="resizeImage">
+                    <i class="fa-solid fa-expand"></i>
+                    Resize
+                </button>
+
+                <button id="removeBackground">
+                    <i class="fa-solid fa-eraser"></i>
+                    Remove Background
+                </button>
+
+                <button id="enhanceImage">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    AI Enhance
+                </button>
+
+                <button id="addImageText">
+                    <i class="fa-solid fa-font"></i>
+                    Add Text
+                </button>
+
+            </div>
+
+        </div>
+
+        <!-- AI IMAGE GENERATOR -->
+        <div id="imageGeneratorPanel" style="display:none;">
+
+            <h2>AI Image Generator</h2>
+
+            <p>Describe the image you want VAIBHAV AI to create.</p>
+
+            <textarea
+                id="imagePrompt"
+                placeholder="Example: A beautiful landscape with mountains, river and sunset..."
+                rows="4"
+            ></textarea>
+
+            <div class="generator-settings">
+
+                <label>
+                    Image Style
+
+                    <select id="imageStyle">
+                        <option value="realistic">Realistic</option>
+                        <option value="3d">3D Art</option>
+                        <option value="cartoon">Cartoon</option>
+                        <option value="anime">Anime</option>
+                        <option value="painting">Painting</option>
+                        <option value="digital-art">Digital Art</option>
+                    </select>
+                </label>
+
+                <label>
+                    Image Size
+
+                    <select id="imageSize">
+                        <option value="1024x1024">Square</option>
+                        <option value="1024x1536">Portrait</option>
+                        <option value="1536x1024">Landscape</option>
+                    </select>
+                </label>
+
+            </div>
+
+            <button id="generateImageBtn">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                Generate Image
+            </button>
+
+            <div id="generationStatus"></div>
+
+            <div id="generatedImageContainer">
+                <img id="generatedImage" alt="AI Generated Image" style="display:none;">
+
+                <button id="downloadGeneratedImage" style="display:none;">
+                    <i class="fa-solid fa-download"></i>
+                    Download Image
+                </button>
+            </div>
+
+        </div>
+
+    </section>
+
+</main>
+
+
+</div>
+
+<script src="script.js"></script>
 
 </body>
 </html>

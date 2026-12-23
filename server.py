@@ -1,4 +1,3 @@
-
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from http.cookies import SimpleCookie
@@ -8,7 +7,11 @@ from google.genai import types
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 
+from openai import OpenAI
+
 import os
+import urllib.request
+import urllib.error
 import json
 import time
 import base64
@@ -23,8 +26,24 @@ import psycopg
 # CONFIGURATION
 # =====================================
 
-API_KEY = os.environ.get("GEMINI_API_KEY")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY")
+
+# IMAGE GENERATION API CONFIGURATION
+
+CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN")
+CLOUDFLARE_ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+
+POLLINATIONS_API_KEY = os.environ.get("POLLINATIONS_API_KEY")
+
+STABILITY_API_KEY_1 = os.environ.get("STABILITY_API_KEY_1")
+STABILITY_API_KEY_2 = os.environ.get("STABILITY_API_KEY_2")
+
+CLOUDINARY_URL = os.environ.get("CLOUDINARY_URL")
 DATABASE_URL = os.environ.get("DATABASE_URL")
+SESSION_SECRET = os.environ.get("SESSION_SECRET")
 
 GOOGLE_CLIENT_ID = (
     "640751577970-9e7ar3rtqli840hkbc3t4lgs49tea0g6.apps.googleusercontent.com"
@@ -32,22 +51,47 @@ GOOGLE_CLIENT_ID = (
 
 DEVELOPER_NAME = "Vaibhav Kumar Jha"
 
-# SESSION_SECRET ko Render Environment me set karna hai.
-SESSION_SECRET = os.environ.get("SESSION_SECRET")
+SESSION_DAYS = 14
+
+MAX_IMAGE_SIZE = 20 * 1024 * 1024
+MAX_REQUEST_SIZE = 28 * 1024 * 1024
 
 if not SESSION_SECRET:
-    SESSION_SECRET = secrets.token_urlsafe(32)
-    print("WARNING: SESSION_SECRET is temporary.")
+    raise ValueError("SESSION_SECRET not found!")
 
-if not API_KEY:
-    raise ValueError("GEMINI_API_KEY not found!")
+gemini_client = (
+    genai.Client(api_key=GEMINI_API_KEY)
+    if GEMINI_API_KEY else None
+)
 
-client = genai.Client(api_key=API_KEY)
+openai_client = (
+    OpenAI(api_key=OPENAI_API_KEY)
+    if OPENAI_API_KEY else None
+)
+
+groq_client = (
+    OpenAI(
+        api_key=GROQ_API_KEY,
+        base_url="https://api.groq.com/openai/v1"
+    )
+    if GROQ_API_KEY else None
+)
+
+openrouter_client = (
+    OpenAI(
+        api_key=OPENROUTER_API_KEY,
+        base_url="https://openrouter.ai/api/v1"
+    )
+    if OPENROUTER_API_KEY else None
+)
 
 request_log = {}
 
-SESSION_DAYS = 14
+# =====================================
+# AI TIMEOUT SETTINGS
+# =====================================
 
+AI_TIMEOUT = 25
 
 # =====================================
 # DATABASE
@@ -73,7 +117,6 @@ def get_db_connection():
         """)
 
     connection.commit()
-
     return connection
 
 
@@ -87,7 +130,7 @@ def create_session(user):
         "sub": user["sub"],
         "email": user.get("email", ""),
         "name": user.get("name", "User"),
-        "exp": int(time.time()) + (SESSION_DAYS * 24 * 60 * 60)
+        "exp": int(time.time()) + (SESSION_DAYS * 86400)
     }
 
     payload_bytes = json.dumps(payload).encode("utf-8")
@@ -103,28 +146,71 @@ def create_session(user):
     ).hexdigest()
 
     return encoded + "." + signature
-
-
 def get_logged_in_user(handler):
 
     try:
-        cookie = SimpleCookie()
-        cookie.load(handler.headers.get("Cookie", ""))
+        cookie_header = handler.headers.get("Cookie", "")
 
-        if "vaibhav_session" not in cookie:
+        print("SESSION DEBUG: Cookie received:", bool(cookie_header))
+        print("COOKIE NAMES:", [x.strip().split("=", 1)[0] for x in cookie_header.split(";")])
+
+        session_token = None
+
+        for item in cookie_header.split(";"):
+            item = item.strip()
+
+            if item.startswith("vaibhav_session="):
+                session_token = item.split("=", 1)[1]
+                break
+
+        if not session_token:
+            print("SESSION ERROR: Cookie not found")
             return None
 
-        token = cookie["vaibhav_session"].value
+        encoded, signature = session_token.split(".", 1)
 
-        encoded, signature = token.split(".", 1)
-
-        expected_signature = hmac.new(
+        expected = hmac.new(
             SESSION_SECRET.encode("utf-8"),
             encoded.encode("utf-8"),
             hashlib.sha256
         ).hexdigest()
 
-        if not hmac.compare_digest(signature, expected_signature):
+        if not hmac.compare_digest(signature, expected):
+            print("SESSION ERROR: Signature mismatch")
+            return None
+
+        padded = encoded + "=" * (-len(encoded) % 4)
+
+        payload = json.loads(
+            base64.urlsafe_b64decode(padded)
+        )
+
+        if payload.get("exp", 0) < int(time.time()):
+            print("SESSION ERROR: Session expired")
+            return None
+
+        if not payload.get("sub"):
+            print("SESSION ERROR: User ID missing")
+            return None
+
+        print("SESSION VERIFIED:", payload.get("name"))
+
+        return payload
+
+    except Exception as error:
+        print("SESSION ERROR:", str(error))
+        return None
+
+        token = cookie["vaibhav_session"].value
+        encoded, signature = token.split(".", 1)
+
+        expected = hmac.new(
+            SESSION_SECRET.encode("utf-8"),
+            encoded.encode("utf-8"),
+            hashlib.sha256
+        ).hexdigest()
+
+        if not hmac.compare_digest(signature, expected):
             return None
 
         padded = encoded + "=" * (-len(encoded) % 4)
@@ -143,6 +229,244 @@ def get_logged_in_user(handler):
 
     except Exception:
         return None
+
+
+# =====================================
+# AI PROMPT
+# =====================================
+
+def create_prompt(question, history):
+
+    conversation = []
+
+    if isinstance(history, list):
+
+        for item in history:
+
+            if not isinstance(item, dict):
+                continue
+
+            role = item.get("role")
+            text = item.get("text", "")
+
+            if role in ["user", "assistant"] and isinstance(text, str):
+
+                name = "User" if role == "user" else "VAIBHAV AI"
+
+                conversation.append(name + ": " + text)
+
+    conversation.append("User: " + question)
+
+    prompt = (
+        "You are VAIBHAV AI, a helpful personal AI assistant. "
+        "You were developed by Vaibhav Kumar Jha. "
+        "Always reply in the same language as the user's question. "
+        "If the user asks in Hindi, reply in Hindi using Devanagari script. "
+        "If the user asks in English, reply in English. "
+        "Understand Hindi, English and Hinglish. "
+        "Use clear headings, bullet points and bold important words "
+        "when appropriate. "
+        "When an image is provided, carefully analyze it and answer "
+        "the user's question about that image.\n\n"
+    )
+
+    return prompt + "\n".join(conversation)
+
+
+# =====================================
+# GEMINI AI
+# =====================================
+
+def ask_gemini(prompt, image_bytes=None, mime_type=None):
+
+    if not gemini_client:
+        raise RuntimeError("Gemini API key not configured.")
+
+    contents = [prompt]
+
+    if image_bytes:
+        contents.append(
+            types.Part.from_bytes(
+                data=image_bytes,
+                mime_type=mime_type
+            )
+        )
+
+    result = gemini_client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=contents
+    )
+
+    if not result.text:
+        raise RuntimeError("Gemini returned an empty response.")
+
+    return result.text
+
+
+# =====================================
+# OPENAI AI
+# =====================================
+
+def ask_openai(prompt, image_bytes=None, mime_type=None):
+
+    if not openai_client:
+        raise RuntimeError("OpenAI API key not configured.")
+
+    content = [
+        {
+            "type": "text",
+            "text": prompt
+        }
+    ]
+
+    if image_bytes:
+
+        encoded = base64.b64encode(
+            image_bytes
+        ).decode("utf-8")
+
+        content.append({
+            "type": "image_url",
+            "image_url": {
+                "url": (
+                    "data:" + mime_type
+                    + ";base64," + encoded
+                )
+            }
+        })
+
+    response = openai_client.chat.completions.create(
+        model="gpt-4.1-mini",
+        messages=[
+            {
+                "role": "user",
+                "content": content
+            }
+        ]
+    )
+
+    return response.choices[0].message.content
+
+
+# =====================================
+# GROQ AI
+# =====================================
+
+def ask_groq(prompt):
+
+    if not groq_client:
+        raise RuntimeError("Groq API key not configured.")
+
+    response = groq_client.chat.completions.create(
+        model="openai/gpt-oss-120b",
+        messages=[
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ]
+    )
+
+    return response.choices[0].message.content
+
+
+# =====================================
+# OPENROUTER AI
+# =====================================
+
+def ask_openrouter(prompt, image_bytes=None, mime_type=None):
+
+    if not openrouter_client:
+        raise RuntimeError("OpenRouter API key not configured.")
+
+    content = [
+        {
+            "type": "text",
+            "text": prompt
+        }
+    ]
+
+    if image_bytes:
+
+        encoded = base64.b64encode(
+            image_bytes
+        ).decode("utf-8")
+
+        content.append({
+            "type": "image_url",
+            "image_url": {
+                "url": (
+                    "data:" + mime_type
+                    + ";base64," + encoded
+                )
+            }
+        })
+
+    response = openrouter_client.chat.completions.create(
+        model="openai/gpt-4.1-mini",
+        messages=[
+            {
+                "role": "user",
+                "content": content
+            }
+        ]
+    )
+
+    return response.choices[0].message.content
+
+
+# =====================================
+# AI AUTOMATIC FALLBACK
+# =====================================
+
+def get_ai_response(prompt, image_bytes=None, mime_type=None):
+
+    providers = [
+        ("Gemini", lambda: ask_gemini(
+            prompt, image_bytes, mime_type
+        )),
+
+        ("OpenAI", lambda: ask_openai(
+            prompt, image_bytes, mime_type
+        )),
+
+        ("Groq", lambda: ask_groq(prompt)),
+
+        ("OpenRouter", lambda: ask_openrouter(
+            prompt, image_bytes, mime_type
+        ))
+    ]
+
+    errors = []
+
+    for provider_name, provider_function in providers:
+
+        if provider_name == "Groq" and image_bytes:
+            continue
+
+        try:
+            print("Trying AI Provider:", provider_name)
+
+            start_time = time.time()
+
+            answer = provider_function()
+
+            elapsed = round(time.time() - start_time, 2)
+
+            if answer and answer.strip():
+                print("AI Response Provider:", provider_name)
+                print("Response Time:", elapsed, "seconds")
+                return answer.strip()
+
+            errors.append(provider_name + ": Empty response")
+
+        except Exception as error:
+            print(provider_name, "ERROR:", error)
+            errors.append(provider_name + ": " + str(error))
+
+    raise RuntimeError(
+        "All AI providers failed. " + " | ".join(errors)
+    )
 
 
 # =====================================
@@ -168,6 +492,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
 
         if cookie_value:
+
             secure = (
                 self.headers.get("X-Forwarded-Proto", "")
                 == "https"
@@ -176,7 +501,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
             cookie_header = (
                 "vaibhav_session=" + cookie_value
                 + "; Path=/; HttpOnly; SameSite=Lax; Max-Age="
-                + str(SESSION_DAYS * 24 * 60 * 60)
+                + str(SESSION_DAYS * 86400)
             )
 
             if secure:
@@ -188,27 +513,31 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
         self.wfile.write(response)
 
     # =================================
-    # READ REQUEST BODY
+    # READ JSON
     # =================================
 
-    def read_json(self, maximum_size=8 * 1024 * 1024):
+    def read_json(self, maximum_size=MAX_REQUEST_SIZE):
 
         length = int(self.headers.get("Content-Length", 0))
 
         if length <= 0 or length > maximum_size:
-            raise ValueError("Invalid request size")
+            raise ValueError("Invalid request size.")
 
         raw_data = self.rfile.read(length)
+
+        if len(raw_data) != length:
+            raise ValueError("Incomplete request.")
 
         return json.loads(raw_data.decode("utf-8"))
 
     # =================================
-    # SEND STATIC FILE
+    # STATIC FILE
     # =================================
 
     def send_file(self, filename, content_type):
 
         try:
+
             with open(filename, "rb") as file:
                 content = file.read()
 
@@ -230,18 +559,21 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
 
         if path == "/":
+
             self.send_file(
                 "index.html",
                 "text/html; charset=utf-8"
             )
 
         elif path == "/style.css":
+
             self.send_file(
                 "style.css",
                 "text/css; charset=utf-8"
             )
 
         elif path == "/script.js":
+
             self.send_file(
                 "script.js",
                 "application/javascript; charset=utf-8"
@@ -252,9 +584,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
             user = get_logged_in_user(self)
 
             if not user:
-                self.send_json({
-                    "loggedIn": False
-                }, 401)
+                self.send_json({"loggedIn": False}, 401)
                 return
 
             self.send_json({
@@ -274,6 +604,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                 return
 
             try:
+
                 connection = get_db_connection()
 
                 with connection:
@@ -293,8 +624,10 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                 chats = []
 
                 for row in rows:
+
                     chats.append({
                         "id": row[0],
+                        "chat_id": row[0],
                         "title": row[1],
                         "messages": row[2] or []
                     })
@@ -305,6 +638,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                 })
 
             except Exception as error:
+
                 print("LOAD CHATS ERROR:", error)
 
                 self.send_json({
@@ -321,11 +655,13 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
     def handle_google_login(self):
 
         try:
+
             data = self.read_json(16 * 1024)
 
             credential = data.get("credential")
 
             if not isinstance(credential, str) or not credential:
+
                 self.send_json({
                     "success": False,
                     "error": "Google credential missing."
@@ -339,6 +675,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
             )
 
             if not user.get("sub"):
+
                 self.send_json({
                     "success": False
                 }, 401)
@@ -370,23 +707,29 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
         user = get_logged_in_user(self)
 
         if not user:
+
             self.send_json({
                 "error": "Please login first."
             }, 401)
             return
 
         try:
+
             data = self.read_json(8 * 1024 * 1024)
 
-            chats = data.get("chats", [])
+            # Single chat or list of chats
 
-            if not isinstance(chats, list):
-                self.send_json({
-                    "error": "Invalid chat data."
-                }, 400)
-                return
+            if isinstance(data, dict) and isinstance(data.get("chats"), list):
+                chats = data["chats"]
+
+            elif isinstance(data, dict):
+                chats = [data]
+
+            else:
+                chats = []
 
             if len(chats) > 500:
+
                 self.send_json({
                     "error": "Too many chats."
                 }, 400)
@@ -402,14 +745,17 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                         if not isinstance(chat, dict):
                             continue
 
-                        chat_id = str(chat.get("id", ""))[:100]
-                        title = str(chat.get("title", "New Chat"))[:200]
+                        chat_id = str(
+                            chat.get("id") or chat.get("chat_id") or ""
+                        )[:100]
+
+                        title = str(
+                            chat.get("title", "New Chat")
+                        )[:200]
+
                         messages = chat.get("messages", [])
 
-                        if not chat_id:
-                            continue
-
-                        if not isinstance(messages, list):
+                        if not chat_id or not isinstance(messages, list):
                             continue
 
                         if len(messages) > 2000:
@@ -434,9 +780,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
 
             connection.close()
 
-            self.send_json({
-                "success": True
-            })
+            self.send_json({"success": True})
 
         except Exception as error:
 
@@ -447,7 +791,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
             }, 500)
 
     # =================================
-    # DEVELOPER QUESTION CHECK
+    # DEVELOPER QUESTION
     # =================================
 
     def is_developer_question(self, question):
@@ -493,6 +837,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
         user = get_logged_in_user(self)
 
         if not user:
+
             self.send_json({
                 "error": "Please login with Google first."
             }, 401)
@@ -507,6 +852,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
         ]
 
         if len(recent_requests) >= 10:
+
             self.send_json({
                 "error": "Too many requests. Please wait."
             }, 429)
@@ -516,6 +862,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
         request_log[ip] = recent_requests
 
         try:
+
             data = self.read_json()
 
             question = data.get("message", "")
@@ -523,18 +870,20 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
             image_data = data.get("image")
 
             if not isinstance(question, str):
+
                 self.send_json({
                     "error": "Invalid message."
                 }, 400)
                 return
 
             if not question.strip():
+
                 self.send_json({
                     "error": "Message is empty."
                 }, 400)
                 return
 
-            # DIRECT DEVELOPER ANSWER
+            # DEVELOPER ANSWER
 
             if self.is_developer_question(question):
 
@@ -544,12 +893,15 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                     "who", "developer", "created",
                     "creator", "made", "built"
                 ]):
+
                     reply = (
                         "I was developed by "
                         + DEVELOPER_NAME
                         + "."
                     )
+
                 else:
+
                     reply = (
                         "मुझे "
                         + DEVELOPER_NAME
@@ -559,54 +911,19 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                 self.send_json({"reply": reply})
                 return
 
-            # CONVERSATION HISTORY
+            # CREATE PROMPT
 
-            conversation = []
+            prompt = create_prompt(question, history)
 
-            if isinstance(history, list):
-
-                for item in history:
-
-                    if not isinstance(item, dict):
-                        continue
-
-                    role = item.get("role", "")
-                    text = item.get("text", "")
-
-                    if (
-                        role in ["user", "assistant"]
-                        and isinstance(text, str)
-                    ):
-                        conversation.append(
-                            ("User: " if role == "user"
-                             else "VAIBHAV AI: ") + text
-                        )
-
-            conversation.append("User: " + question)
-
-            # AI PROMPT
-
-            prompt = (
-                "You are VAIBHAV AI, a helpful personal AI assistant. "
-                "You were developed by Vaibhav Kumar Jha. "
-                "Always reply in the same language as the user's question. "
-                "If the user asks in Hindi, reply in Hindi using Devanagari script. "
-                "If the user asks in English, reply in English. "
-                "Understand Hindi, English and Hinglish. "
-                "Use clear headings, bullet points and bold important words "
-                "when appropriate. "
-                "When an image is provided, carefully analyze it and answer "
-                "the user's question about that image.\n\n"
-                + "\n".join(conversation)
-            )
-
-            contents = [prompt]
+            image_bytes = None
+            mime_type = None
 
             # IMAGE PROCESSING
 
             if image_data:
 
                 if not isinstance(image_data, dict):
+
                     self.send_json({
                         "error": "Invalid image data."
                     }, 400)
@@ -622,12 +939,14 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                 ]
 
                 if mime_type not in allowed_types:
+
                     self.send_json({
                         "error": "Please upload JPG, PNG or WEBP image."
                     }, 400)
                     return
 
                 if not isinstance(encoded_image, str):
+
                     self.send_json({
                         "error": "Invalid image data."
                     }, 400)
@@ -638,32 +957,23 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                     validate=True
                 )
 
-                if len(image_bytes) > 5 * 1024 * 1024:
+                if len(image_bytes) > MAX_IMAGE_SIZE:
+
                     self.send_json({
-                        "error": "Image must be less than 5 MB."
+                        "error": "Image must be 20 MB or less."
                     }, 413)
                     return
 
-                image_part = types.Part.from_bytes(
-                    data=image_bytes,
-                    mime_type=mime_type
-                )
+            # AI RESPONSE
 
-                contents.append(image_part)
-
-            # GEMINI MODEL
-
-            selected_model = "gemini-3.5-flash-lite"
-
-            print("Selected AI Model:", selected_model)
-
-            result = client.models.generate_content(
-                model=selected_model,
-                contents=contents
+            reply = get_ai_response(
+                prompt,
+                image_bytes,
+                mime_type
             )
 
             self.send_json({
-                "reply": result.text or "No response received."
+                "reply": reply
             })
 
         except Exception as error:
@@ -671,9 +981,113 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
             print("CHAT ERROR:", error)
 
             self.send_json({
-                "error": str(error)
+                "error": "AI response failed. Please try again."
             }, 500)
 
+    # =================================
+    # AI IMAGE GENERATOR
+    # =================================
+
+    def handle_generate_image(self):
+
+        user = get_logged_in_user(self)
+
+        if not user:
+            self.send_json({
+                "success": False,
+                "error": "Please login first."
+            }, 401)
+            return
+
+        if not CLOUDFLARE_API_TOKEN or not CLOUDFLARE_ACCOUNT_ID:
+            self.send_json({
+                "success": False,
+                "error": "Cloudflare API is not configured."
+            }, 503)
+            return
+
+        try:
+
+            data = self.read_json(64 * 1024)
+
+            prompt = data.get("prompt", "")
+
+            if not isinstance(prompt, str) or not prompt.strip():
+                self.send_json({
+                    "success": False,
+                    "error": "Please enter an image prompt."
+                }, 400)
+                return
+
+            prompt = prompt.strip()
+
+            if len(prompt) > 2048:
+                self.send_json({
+                    "success": False,
+                    "error": "Prompt is too long."
+                }, 400)
+                return
+
+            ip = self.client_address[0]
+            now = time.time()
+
+            recent = [
+                t for t in request_log.get("image:" + ip, [])
+                if now - t < 60
+            ]
+
+            if len(recent) >= 3:
+                self.send_json({
+                    "success": False,
+                    "error": "Please wait before generating another image."
+                }, 429)
+                return
+
+            recent.append(now)
+            request_log["image:" + ip] = recent
+
+            api_url = (
+                "https://api.cloudflare.com/client/v4/accounts/"
+                + CLOUDFLARE_ACCOUNT_ID
+                + "/ai/run/@cf/black-forest-labs/flux-1-schnell"
+            )
+
+            payload = json.dumps({
+                "prompt": prompt,
+                "steps": 4
+            }).encode("utf-8")
+
+            request = urllib.request.Request(
+                api_url,
+                data=payload,
+                headers={
+                    "Authorization": "Bearer " + CLOUDFLARE_API_TOKEN,
+                    "Content-Type": "application/json"
+                },
+                method="POST"
+            )
+
+            with urllib.request.urlopen(request, timeout=90) as response:
+                result = json.loads(response.read().decode("utf-8"))
+
+            image_base64 = result.get("result", {}).get("image")
+
+            if not result.get("success") or not image_base64:
+                raise RuntimeError("Image generation failed.")
+
+            self.send_json({
+                "success": True,
+                "image": "data:image/jpeg;base64," + image_base64
+            })
+
+        except Exception as error:
+
+            print("IMAGE GENERATION ERROR:", str(error))
+
+            self.send_json({
+                "success": False,
+                "error": "Image generation failed. Please try again."
+            }, 500)
     # =================================
     # POST REQUEST
     # =================================
@@ -685,11 +1099,17 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
         if path == "/login":
             self.handle_google_login()
 
+        elif path == "/logout":
+            self.handle_logout()
+
         elif path == "/api/chats":
             self.handle_save_chats()
 
         elif path == "/chat":
             self.handle_chat()
+
+        elif path == "/api/generate-image":
+            self.handle_generate_image()
 
         else:
             self.send_json({
@@ -697,12 +1117,38 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
             }, 404)
 
     # =================================
-    # OPTIONS REQUEST
+    # LOGOUT
+    # =================================
+
+    def handle_logout(self):
+
+        cookie = (
+            "vaibhav_session=; "
+            "HttpOnly; SameSite=Lax; Max-Age=0; Path=/"
+        )
+
+        if self.headers.get("X-Forwarded-Proto") == "https":
+            cookie += "; Secure"
+
+        self.send_response(200)
+        self.send_header(
+            "Content-Type",
+            "application/json; charset=utf-8"
+        )
+        self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+
+        self.wfile.write(json.dumps({
+            "success": True,
+            "message": "Logged out successfully"
+        }).encode("utf-8"))
+
+    # =================================
+    # OPTIONS
     # =================================
 
     def do_OPTIONS(self):
         self.send_json({})
-
 
 # =====================================
 # START SERVER
@@ -715,6 +1161,10 @@ print("       VAIBHAV AI SERVER")
 print("===================================")
 print("Server running on port:", PORT)
 print("Developer:", DEVELOPER_NAME)
+print("Gemini:", bool(GEMINI_API_KEY))
+print("OpenAI:", bool(OPENAI_API_KEY))
+print("Groq:", bool(GROQ_API_KEY))
+print("OpenRouter:", bool(OPENROUTER_API_KEY))
 print("Stop server: CTRL + C")
 
 server = ThreadingHTTPServer(

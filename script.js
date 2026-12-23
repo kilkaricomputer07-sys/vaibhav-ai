@@ -1,4 +1,3 @@
-
 const userInput = document.getElementById("userInput");
 const sendBtn = document.getElementById("sendBtn");
 const uploadBtn = document.getElementById("uploadBtn");
@@ -578,21 +577,80 @@ userInput.addEventListener("input", function () {
 // CHAT HISTORY
 // ================================
 
-function renderHistory() {
+    function renderHistory() {
     chatHistory.innerHTML = "";
 
     chats.forEach(chat => {
         const item = document.createElement("div");
-
         item.className = "history-item";
-        item.textContent = chat.title;
 
         if (currentChat && String(currentChat.id) === String(chat.id)) {
             item.classList.add("active");
         }
 
-        item.addEventListener("click", () => {
-            showChat(chat);
+        const title = document.createElement("span");
+        title.className = "history-title";
+        title.textContent = chat.title;
+
+        const menuBtn = document.createElement("button");
+        menuBtn.className = "chat-menu-btn";
+        menuBtn.textContent = "⋮";
+        menuBtn.type = "button";
+
+        const menu = document.createElement("div");
+        menu.className = "chat-options hidden";
+
+        const pin = document.createElement("button");
+        pin.textContent = "📌 Pin Chat";
+
+        const share = document.createElement("button");
+        share.textContent = "🔗 Share Chat";
+
+        const del = document.createElement("button");
+        del.textContent = "🗑️ Delete Chat";
+
+        menu.append(pin, share, del);
+        item.append(title, menuBtn, menu);
+
+        title.addEventListener("click", () => showChat(chat));
+
+        menuBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            menu.classList.toggle("hidden");
+        });
+
+        share.addEventListener("click", async () => {
+            const text = (chat.messages || [])
+                .map(m => `${m.role}: ${m.content}`)
+                .join("\n\n");
+
+            try {
+                await navigator.clipboard.writeText(text);
+                alert("Chat copied!");
+            } catch {
+                alert("Chat copy failed.");
+            }
+            menu.classList.add("hidden");
+        });
+
+        pin.addEventListener("click", () => {
+            chat.pinned = !chat.pinned;
+            saveChats();
+            renderHistory();
+        });
+
+        del.addEventListener("click", () => {
+            if (!confirm("Delete this chat?")) return;
+
+            chats = chats.filter(c => String(c.id) !== String(chat.id));
+
+            if (currentChat && String(currentChat.id) === String(chat.id)) {
+                currentChat = null;
+                messages.innerHTML = "";
+            }
+
+            renderHistory();
+            menu.classList.add("hidden");
         });
 
         chatHistory.appendChild(item);
@@ -665,11 +723,54 @@ function initializeGoogleLogin() {
     const loginElement = document.getElementById("googleLogin");
 
     if (loginElement) {
-        google.accounts.id.renderButton(loginElement, {
-            theme: "outline",
-            size: "large",
-            text: "signin_with"
+        loginElement.innerHTML = "";
+
+        if (isLoggedIn) {
+            const logoutBtn = document.createElement("button");
+
+            logoutBtn.textContent = "Logout";
+            logoutBtn.className = "logout-btn";
+            logoutBtn.addEventListener("click", logoutUser);
+
+            loginElement.appendChild(logoutBtn);
+
+        } else {
+            google.accounts.id.renderButton(loginElement, {
+                theme: "outline",
+                size: "large",
+                text: "signin_with"
+            });
+        }
+    }
+}
+
+
+// ================================
+// LOGOUT
+// ================================
+
+async function logoutUser() {
+    try {
+        const response = await fetch("/logout", {
+            method: "POST",
+            credentials: "same-origin"
         });
+
+        const data = await response.json();
+
+        if (data.success) {
+            isLoggedIn = false;
+            chats = [];
+            currentChat = null;
+            messages.innerHTML = "";
+            chatHistory.innerHTML = "";
+            welcomeScreen.style.display = "block";
+
+            location.reload();
+        }
+
+    } catch (error) {
+        alert("Logout failed: " + error.message);
     }
 }
 
@@ -698,7 +799,7 @@ async function handleGoogleLogin(response) {
         }
 
         isLoggedIn = true;
-
+        initializeGoogleLogin();
         alert("Welcome " + (data.name || "User"));
 
         await loadChats();
@@ -746,6 +847,7 @@ async function initializeApp() {
         }
 
         isLoggedIn = true;
+        initializeGoogleLogin();
         await loadChats();
 
     } catch (error) {
@@ -766,6 +868,519 @@ async function initializeApp() {
 // ================================
 
 window.addEventListener("load", async function () {
-    initializeGoogleLogin();
     await initializeApp();
 });
+
+// ============================================
+// VAIBHAV AI - PHOTO STUDIO
+// ============================================
+
+;(function () {
+
+    const photoBtn = document.getElementById("photoStudioBtn");
+    const chatSection = document.getElementById("chatSection");
+    const studioSection = document.getElementById("photoStudioSection");
+
+    if (!photoBtn || !studioSection) return;
+
+    // OPEN PHOTO STUDIO
+    photoBtn.addEventListener("click", function () {
+        if (chatSection) chatSection.style.display = "none";
+        studioSection.style.display = "block";
+    });
+
+    // TABS
+    const editorTab = document.getElementById("editorTab");
+    const generatorTab = document.getElementById("generatorTab");
+    const editorPanel = document.getElementById("photoEditorPanel");
+    const generatorPanel = document.getElementById("imageGeneratorPanel");
+
+    editorTab.addEventListener("click", function () {
+        editorPanel.style.display = "block";
+        generatorPanel.style.display = "none";
+        editorTab.classList.add("active");
+        generatorTab.classList.remove("active");
+    });
+
+    generatorTab.addEventListener("click", function () {
+        editorPanel.style.display = "none";
+        generatorPanel.style.display = "block";
+        generatorTab.classList.add("active");
+        editorTab.classList.remove("active");
+    });
+
+    // PHOTO EDITOR
+    const canvas = document.getElementById("editorCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const upload = document.getElementById("editorImageUpload");
+    const choose = document.getElementById("chooseEditorImage");
+    const placeholder = document.getElementById("editorPlaceholder");
+
+    let originalImage = null;
+    let rotation = 0;
+    let flipped = false;
+
+    let brightness = 100;
+    let contrast = 100;
+    let saturation = 100;
+    let grayscale = 0;
+
+    let selectedPresetFilter = "none";
+
+    // FREE FILTER PANEL
+    const filterPanel = document.createElement("div");
+    filterPanel.id = "freePhotoFilters";
+
+    filterPanel.innerHTML = `
+        <h3>10 Free Photo Filters</h3>
+
+        <div class="filter-buttons">
+            <button data-filter="none">Original</button>
+            <button data-filter="sepia(100%)">Sepia</button>
+            <button data-filter="grayscale(100%)">Black & White</button>
+            <button data-filter="saturate(180%)">Vivid</button>
+            <button data-filter="brightness(115%) saturate(140%)">Bright Pop</button>
+            <button data-filter="sepia(40%) contrast(90%)">Vintage</button>
+            <button data-filter="sepia(25%) saturate(130%)">Warm</button>
+            <button data-filter="hue-rotate(20deg) saturate(110%)">Cool</button>
+            <button data-filter="contrast(85%) brightness(110%)">Soft</button>
+            <button data-filter="contrast(150%) saturate(120%)">Dramatic</button>
+        </div>
+    `;
+
+    canvas.parentElement.appendChild(filterPanel);
+
+    filterPanel.querySelectorAll("button").forEach(button => {
+        button.addEventListener("click", function () {
+            selectedPresetFilter = this.dataset.filter;
+
+            filterPanel.querySelectorAll("button").forEach(btn => {
+                btn.classList.remove("active");
+            });
+
+            this.classList.add("active");
+            drawImage();
+        });
+    });
+
+    // CHOOSE IMAGE
+    choose.addEventListener("click", function () {
+        upload.click();
+    });
+
+    // UPLOAD IMAGE
+    upload.addEventListener("change", function (event) {
+
+        const file = event.target.files[0];
+
+        if (!file) return;
+
+        if (!file.type.startsWith("image/")) {
+            alert("Please select an image file.");
+            return;
+        }
+
+        const reader = new FileReader();
+
+        reader.onload = function (e) {
+
+            const img = new Image();
+
+            img.onload = function () {
+
+                originalImage = img;
+                rotation = 0;
+                flipped = false;
+
+                brightness = 100;
+                contrast = 100;
+                saturation = 100;
+                grayscale = 0;
+                selectedPresetFilter = "none";
+
+                document.getElementById("brightnessControl").value = 100;
+                document.getElementById("contrastControl").value = 100;
+                document.getElementById("saturationControl").value = 100;
+                document.getElementById("grayscaleControl").value = 0;
+
+                placeholder.style.display = "none";
+
+                drawImage();
+            };
+
+            img.src = e.target.result;
+        };
+
+        reader.readAsDataURL(file);
+    });
+
+    // DRAW IMAGE
+    function drawImage() {
+
+        if (!originalImage) return;
+
+        const width = originalImage.width;
+        const height = originalImage.height;
+
+        const sideways = Math.abs(rotation % 180) === 90;
+
+        canvas.width = sideways ? height : width;
+        canvas.height = sideways ? width : height;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        ctx.save();
+
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate(rotation * Math.PI / 180);
+
+        ctx.scale(flipped ? -1 : 1, 1);
+
+        ctx.filter =
+            "brightness(" + brightness + "%) " +
+            "contrast(" + contrast + "%) " +
+            "saturate(" + saturation + "%) " +
+            "grayscale(" + grayscale + "%) " +
+            selectedPresetFilter;
+
+        ctx.drawImage(
+            originalImage,
+            -width / 2,
+            -height / 2,
+            width,
+            height
+        );
+
+        ctx.restore();
+        ctx.filter = "none";
+    }
+
+    // BRIGHTNESS
+    document.getElementById("brightnessControl")
+        .addEventListener("input", function () {
+            brightness = this.value;
+            drawImage();
+        });
+
+    // CONTRAST
+    document.getElementById("contrastControl")
+        .addEventListener("input", function () {
+            contrast = this.value;
+            drawImage();
+        });
+
+    // SATURATION
+    document.getElementById("saturationControl")
+        .addEventListener("input", function () {
+            saturation = this.value;
+            drawImage();
+        });
+
+    // GRAYSCALE
+    document.getElementById("grayscaleControl")
+        .addEventListener("input", function () {
+            grayscale = this.value;
+            drawImage();
+        });
+
+    // ROTATE
+    document.getElementById("rotateImage")
+        .addEventListener("click", function () {
+
+            if (!originalImage) return;
+
+            rotation = (rotation + 90) % 360;
+            drawImage();
+        });
+
+    // FLIP
+    document.getElementById("flipImage")
+        .addEventListener("click", function () {
+
+            if (!originalImage) return;
+
+            flipped = !flipped;
+            drawImage();
+        });
+
+    // RESET
+    document.getElementById("resetEditor")
+        .addEventListener("click", function () {
+
+            if (!originalImage) return;
+
+            rotation = 0;
+            flipped = false;
+
+            brightness = 100;
+            contrast = 100;
+            saturation = 100;
+            grayscale = 0;
+            selectedPresetFilter = "none";
+
+            document.getElementById("brightnessControl").value = 100;
+            document.getElementById("contrastControl").value = 100;
+            document.getElementById("saturationControl").value = 100;
+            document.getElementById("grayscaleControl").value = 0;
+
+            filterPanel.querySelectorAll("button").forEach(btn => {
+                btn.classList.remove("active");
+            });
+
+            drawImage();
+        });
+
+    // DOWNLOAD EDITED IMAGE
+    document.getElementById("downloadEditedImage")
+        .addEventListener("click", function () {
+
+            if (!originalImage) {
+                alert("Please upload a photo first.");
+                return;
+            }
+
+            const link = document.createElement("a");
+
+            link.download = "VAIBHAV-AI-Edited-Photo.png";
+            link.href = canvas.toDataURL("image/png");
+
+            link.click();
+        });
+
+    // CROP
+    document.getElementById("cropImage")
+        .addEventListener("click", function () {
+
+            if (!originalImage) {
+                alert("Please upload a photo first.");
+                return;
+            }
+
+            const x = Number(prompt("Enter starting X position:", "0"));
+            const y = Number(prompt("Enter starting Y position:", "0"));
+            const w = Number(prompt("Enter crop width:", canvas.width));
+            const h = Number(prompt("Enter crop height:", canvas.height));
+
+            if (![x, y, w, h].every(Number.isFinite) ||
+                w <= 0 || h <= 0 ||
+                x < 0 || y < 0 ||
+                x + w > canvas.width ||
+                y + h > canvas.height) {
+
+                alert("Invalid crop values.");
+                return;
+            }
+
+            const temp = document.createElement("canvas");
+            temp.width = w;
+            temp.height = h;
+
+            temp.getContext("2d").drawImage(
+                canvas,
+                x, y, w, h,
+                0, 0, w, h
+            );
+
+            const img = new Image();
+
+            img.onload = function () {
+                originalImage = img;
+                rotation = 0;
+                flipped = false;
+                brightness = 100;
+                contrast = 100;
+                saturation = 100;
+                grayscale = 0;
+                selectedPresetFilter = "none";
+                drawImage();
+            };
+
+            img.src = temp.toDataURL("image/png");
+        });
+
+    // RESIZE
+    document.getElementById("resizeImage")
+        .addEventListener("click", function () {
+
+            if (!originalImage) {
+                alert("Please upload a photo first.");
+                return;
+            }
+
+            const w = Number(prompt("Enter new width:", canvas.width));
+            const h = Number(prompt("Enter new height:", canvas.height));
+
+            if (!Number.isInteger(w) || !Number.isInteger(h) ||
+                w < 1 || h < 1 || w > 5000 || h > 5000) {
+
+                alert("Enter valid dimensions between 1 and 5000.");
+                return;
+            }
+
+            const temp = document.createElement("canvas");
+            temp.width = w;
+            temp.height = h;
+
+            temp.getContext("2d").drawImage(canvas, 0, 0, w, h);
+
+            const img = new Image();
+
+            img.onload = function () {
+                originalImage = img;
+                rotation = 0;
+                flipped = false;
+                brightness = 100;
+                contrast = 100;
+                saturation = 100;
+                grayscale = 0;
+                selectedPresetFilter = "none";
+                drawImage();
+            };
+
+            img.src = temp.toDataURL("image/png");
+        });
+
+    // ADD TEXT
+    document.getElementById("addImageText")
+        .addEventListener("click", function () {
+
+            if (!originalImage) {
+                alert("Please upload a photo first.");
+                return;
+            }
+
+            const text = prompt("Enter text to add:");
+
+            if (!text) return;
+
+            const fontSize = Math.max(12, Math.round(canvas.width / 20));
+
+            ctx.save();
+            ctx.font = "bold " + fontSize + "px Arial";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "white";
+            ctx.strokeStyle = "black";
+            ctx.lineWidth = Math.max(2, fontSize / 12);
+
+            ctx.strokeText(text, canvas.width / 2, canvas.height - 30);
+            ctx.fillText(text, canvas.width / 2, canvas.height - 30);
+
+            ctx.restore();
+
+            const img = new Image();
+
+            img.onload = function () {
+                originalImage = img;
+                rotation = 0;
+                flipped = false;
+                brightness = 100;
+                contrast = 100;
+                saturation = 100;
+                grayscale = 0;
+                selectedPresetFilter = "none";
+                drawImage();
+            };
+
+            img.src = canvas.toDataURL("image/png");
+        });
+
+    // BACKGROUND REMOVAL
+    document.getElementById("removeBackground")
+        .addEventListener("click", function () {
+            alert("AI Background Removal API is not connected yet.");
+        });
+
+    // AI ENHANCEMENT
+    document.getElementById("enhanceImage")
+        .addEventListener("click", function () {
+            alert("AI Enhancement API is not connected yet.");
+        });
+
+    // AI IMAGE GENERATOR
+document.getElementById("generateImageBtn")
+    .addEventListener("click", async function () {
+
+        const promptText =
+            document.getElementById("imagePrompt").value.trim();
+
+        const status =
+            document.getElementById("generationStatus");
+
+        const button = this;
+
+        if (!promptText) {
+            alert("Please describe the image you want to generate.");
+            return;
+        }
+
+        button.disabled = true;
+        status.textContent = "Generating your image... Please wait.";
+
+        try {
+
+            const response = await fetch("/api/generate-image", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    prompt: promptText
+                })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || "Image generation failed.");
+            }
+
+            const image = document.createElement("img");
+
+            image.src = data.image;
+            image.alt = "AI Generated Image";
+
+            image.style.width = "100%";
+            image.style.maxWidth = "600px";
+            image.style.borderRadius = "12px";
+            image.style.marginTop = "15px";
+
+            const resultArea =
+                document.getElementById("generationStatus");
+
+            resultArea.textContent = "";
+            resultArea.appendChild(image);
+
+            const downloadBtn = document.createElement("a");
+
+downloadBtn.href = data.image;
+downloadBtn.download = "VAIBHAV_AI_Image.png";
+downloadBtn.textContent = "⬇ Download Image";
+
+downloadBtn.style.display = "inline-block";
+downloadBtn.style.marginTop = "12px";
+downloadBtn.style.padding = "10px 20px";
+downloadBtn.style.background = "#2563eb";
+downloadBtn.style.color = "white";
+downloadBtn.style.borderRadius = "8px";
+downloadBtn.style.textDecoration = "none";
+
+resultArea.appendChild(downloadBtn);
+
+            status.setAttribute("data-generated-image", "true");
+
+        } catch (error) {
+
+            status.textContent = error.message;
+            console.error("Image generation error:", error);
+
+        } finally {
+
+            button.disabled = false;
+
+        }
+
+    });
+
+
+})();
