@@ -12,6 +12,8 @@ const menuBtn = document.getElementById("menuBtn");
 const sidebar = document.getElementById("sidebar");
 const shareBtn = document.getElementById("shareBtn");
 
+const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
+
 let chats = [];
 let currentChat = null;
 let isLoading = false;
@@ -341,7 +343,7 @@ function renderAssistantMessage(message, text) {
 
 
 // ================================
-// IMAGE UPLOAD
+// IMAGE UPLOAD - 20 MB
 // ================================
 
 uploadBtn.addEventListener("click", () => {
@@ -364,8 +366,8 @@ imageUpload.addEventListener("change", () => {
         return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-        alert("Image size must be less than 5 MB.");
+    if (file.size > MAX_IMAGE_SIZE) {
+        alert("Image size must be 20 MB or less.");
         imageUpload.value = "";
         return;
     }
@@ -381,6 +383,12 @@ imageUpload.addEventListener("change", () => {
         };
 
         alert("Image selected: " + file.name);
+    };
+
+    reader.onerror = () => {
+        alert("Image could not be read. Please try again.");
+        selectedImage = null;
+        imageUpload.value = "";
     };
 
     reader.readAsDataURL(file);

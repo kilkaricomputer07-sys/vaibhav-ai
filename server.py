@@ -51,6 +51,8 @@ GOOGLE_CLIENT_ID = (
 
 DEVELOPER_NAME = "Vaibhav Kumar Jha"
 
+SESSION_SECRET = os.environ.get("SESSION_SECRET")
+
 SESSION_DAYS = 14
 
 MAX_IMAGE_SIZE = 20 * 1024 * 1024
@@ -92,7 +94,6 @@ request_log = {}
 # =====================================
 
 AI_TIMEOUT = 25
-
 # =====================================
 # DATABASE
 # =====================================
@@ -518,7 +519,10 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
 
     def read_json(self, maximum_size=MAX_REQUEST_SIZE):
 
-        length = int(self.headers.get("Content-Length", 0))
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except (TypeError, ValueError):
+            raise ValueError("Invalid request size")
 
         if length <= 0 or length > maximum_size:
             raise ValueError("Invalid request size.")
@@ -717,8 +721,14 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
 
             data = self.read_json(8 * 1024 * 1024)
 
-            # Single chat or list of chats
+            if isinstance(data, dict) and isinstance(data.get("chats"), list):
+                chats = data["chats"]
 
+            elif isinstance(data, dict):
+                chats = [data]
+
+            else:
+                chats = []
             if isinstance(data, dict) and isinstance(data.get("chats"), list):
                 chats = data["chats"]
 
@@ -918,7 +928,7 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
             image_bytes = None
             mime_type = None
 
-            # IMAGE PROCESSING
+            # IMAGE PROCESSING - 20 MB
 
             if image_data:
 
@@ -952,17 +962,23 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                     }, 400)
                     return
 
-                image_bytes = base64.b64decode(
-                    encoded_image,
-                    validate=True
-                )
-
-                if len(image_bytes) > MAX_IMAGE_SIZE:
-
+                # Encoded data ki length check
+                if len(encoded_image) > ((MAX_IMAGE_SIZE + 2) // 3) * 4:
                     self.send_json({
                         "error": "Image must be 20 MB or less."
                     }, 413)
                     return
+
+                image_bytes = base64.b64decode(
+                    encoded_image,
+                    validate=True
+                )
+                if len(image_bytes) > MAX_IMAGE_SIZE:
+                    self.send_json({
+                        "error": "Image must be 20 MB or less."
+                    }, 413)
+                    return
+
 
             # AI RESPONSE
 
@@ -1165,6 +1181,8 @@ print("Gemini:", bool(GEMINI_API_KEY))
 print("OpenAI:", bool(OPENAI_API_KEY))
 print("Groq:", bool(GROQ_API_KEY))
 print("OpenRouter:", bool(OPENROUTER_API_KEY))
+print("Maximum image size: 20 MB")
+
 print("Stop server: CTRL + C")
 
 server = ThreadingHTTPServer(
