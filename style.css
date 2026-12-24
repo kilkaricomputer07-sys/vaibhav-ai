@@ -1040,3 +1040,43 @@ textarea::placeholder {
     .circle-search-actions button { flex: 1 1 42%; }
     .circle-search-video { max-height: 48vh; }
 }
+
+ 
+/* VAIBHAV AI BRAND LOGO */
+.logo-icon {
+    overflow: hidden;
+    background: transparent;
+}
+
+.logo-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 10px;
+}
+
+.welcome-logo {
+    width: 130px;
+    height: 130px;
+    overflow: hidden;
+    background: transparent;
+}
+
+.welcome-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 20px;
+}
+
+.app-download-btn {
+    display: block;
+    text-decoration: none;
+    margin-top: 10px;
+    color: #2563eb;
+    font-weight: 600;
+}
+
+.app-download-btn i {
+    color: #16a34a;
+}

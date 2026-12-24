@@ -595,6 +595,20 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
                 "application/javascript; charset=utf-8"
             )
 
+        elif path == "/vaibhav-logo.png":
+
+            self.send_file(
+                "vaibhav-logo.png",
+                "image/png"
+            )
+
+        elif path == "/VAIBHAV_AI.apk":
+
+            self.send_file(
+                "VAIBHAV_AI.apk",
+                "application/vnd.android.package-archive"
+            )
+
         elif path == "/api/me":
 
             user = get_logged_in_user(self)
