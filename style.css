@@ -877,3 +877,166 @@ textarea::placeholder {
         min-height: 220px;
     }
 }
+/* ================================
+   CHAT HISTORY MENU
+================================ */
+
+.chat-options.hidden {
+    display: none !important;
+}
+
+.chat-options:not(.hidden) {
+    display: flex !important;
+    flex-direction: column;
+}
+
+.chat-menu-btn {
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    font-size: 22px;
+}
+
+.chat-options button {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    cursor: pointer;
+}
+
+/* ================================
+   AI MESSAGE ACTION BUTTONS
+================================ */
+
+.message-wrapper {
+    position: relative;
+    width: 100%;
+    margin: 18px 0 65px;
+}
+
+.message-actions {
+    display: flex !important;
+    gap: 12px;
+    margin-top: 12px;
+    align-items: center;
+}
+
+.message-actions button {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    border: 2px solid black !important;
+    background: white !important;
+    color: black !important;
+    font-size: 17px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: 0.2s;
+}
+
+.message-actions button:hover {
+    background: #e2e8f0 !important;
+    transform: translateY(-2px);
+}
+
+/* ================================
+   DISLIKE FEEDBACK BOX
+================================ */
+
+.feedback-box {
+    margin-top: 12px;
+    padding: 15px;
+    background: #f8fafc;
+    border: 1px solid #ddd;
+    border-radius: 12px;
+}
+
+.feedback-box textarea {
+    width: 100%;
+    min-height: 90px;
+    padding: 10px;
+    border: 1px solid #999;
+    border-radius: 8px;
+}
+
+.feedback-box button {
+    margin-top: 10px;
+    padding: 9px 18px;
+    background: #2563eb;
+    color: white;
+    border-radius: 8px;
+    cursor: pointer;
+}
+/* SMALL ACTION BUTTONS */
+
+.message-actions .action-btn {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    padding: 0 !important;
+    font-size: 14px !important;
+    border-radius: 50% !important;
+    border: 1.5px solid black !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer;
+}
+
+.message-actions {
+    display: flex;
+    gap: 9px;
+    margin-top: 10px;
+}
+
+/* =====================================
+   VAIBHAV AI - CIRCLE TO SEARCH
+===================================== */
+#circleSearchBtn { background: #e8f0ff; color: #174ea6; }
+.circle-search-modal {
+    position: fixed; inset: 0; z-index: 99999;
+    background: rgba(10, 15, 30, .78);
+    display: flex; align-items: center; justify-content: center;
+    padding: 14px;
+}
+.circle-search-panel {
+    width: min(760px, 100%); max-height: 94vh; overflow: auto;
+    background: #fff; color: #172033; border-radius: 18px;
+    padding: 18px; box-shadow: 0 18px 60px rgba(0,0,0,.35);
+}
+.circle-search-panel h2 { margin: 0 0 8px; font-size: 21px; }
+.circle-search-panel p { margin: 6px 0 14px; line-height: 1.5; }
+.circle-search-video-wrap {
+    position: relative; width: 100%; background: #111;
+    border-radius: 12px; overflow: hidden; min-height: 160px;
+}
+.circle-search-video {
+    display: block; width: 100%; height: auto; max-height: 58vh;
+    object-fit: contain; touch-action: none;
+}
+.circle-search-draw {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    touch-action: none; cursor: crosshair;
+}
+.circle-search-actions {
+    display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px;
+}
+.circle-search-actions button {
+    border: 0; border-radius: 10px; padding: 11px 15px;
+    background: #e8edf5; color: #172033; cursor: pointer; font-weight: 600;
+}
+.circle-search-actions .circle-primary { background: #1769e0; color: #fff; }
+.circle-search-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.circle-search-hint { font-size: 13px; color: #536174; }
+@media (max-width: 600px) {
+    .circle-search-panel { padding: 13px; border-radius: 14px; }
+    .circle-search-panel h2 { font-size: 18px; }
+    .circle-search-actions button { flex: 1 1 42%; }
+    .circle-search-video { max-height: 48vh; }
+}

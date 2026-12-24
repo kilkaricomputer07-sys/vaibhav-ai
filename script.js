@@ -231,63 +231,117 @@ function renderMarkdown(text) {
     return html;
 }
 
-
 // ================================
 // ACTION BUTTONS
 // ================================
 
 function addActionButtons(message, answerText) {
+
     const actions = document.createElement("div");
     actions.className = "message-actions";
 
+    // COPY
     const copyBtn = document.createElement("button");
     copyBtn.className = "action-btn copy-btn";
-    copyBtn.textContent = "📋 Copy";
+    copyBtn.textContent = "📋";
+    copyBtn.title = "Copy";
 
-    copyBtn.addEventListener("click", async () => {
+    copyBtn.onclick = async () => {
         try {
             await navigator.clipboard.writeText(answerText);
-            copyBtn.textContent = "✓ Copied";
-        } catch {
-            const temp = document.createElement("textarea");
-            temp.value = answerText;
-            document.body.appendChild(temp);
-            temp.select();
-            document.execCommand("copy");
-            temp.remove();
-            copyBtn.textContent = "✓ Copied";
+            copyBtn.textContent = "✓";
+        } catch (error) {
+            alert("Copy failed");
         }
 
-        setTimeout(() => {
-            copyBtn.textContent = "📋 Copy";
-        }, 1500);
-    });
+        setTimeout(() => copyBtn.textContent = "📋", 1500);
+    };
 
+    // LIKE
     const likeBtn = document.createElement("button");
     likeBtn.className = "action-btn like-btn";
-    likeBtn.textContent = "👍 Like";
+    likeBtn.textContent = "👍";
+    likeBtn.title = "Like";
 
+    likeBtn.onclick = () => sendFeedback("like", answerText);
+
+    // DISLIKE
     const dislikeBtn = document.createElement("button");
     dislikeBtn.className = "action-btn dislike-btn";
-    dislikeBtn.textContent = "👎 Dislike";
+    dislikeBtn.textContent = "👎";
+    dislikeBtn.title = "Dislike";
 
-    likeBtn.addEventListener("click", () => {
-        const active = likeBtn.classList.contains("selected");
-        likeBtn.classList.toggle("selected", !active);
-        dislikeBtn.classList.remove("selected");
-    });
+    dislikeBtn.onclick = () => {
+        const parent = message.parentElement;
 
-    dislikeBtn.addEventListener("click", () => {
-        const active = dislikeBtn.classList.contains("selected");
-        dislikeBtn.classList.toggle("selected", !active);
-        likeBtn.classList.remove("selected");
-    });
+        if (parent.querySelector(".feedback-box")) return;
+
+        const box = document.createElement("div");
+        box.className = "feedback-box";
+
+        box.innerHTML = `
+            <p>Why was this answer not helpful?</p>
+            <textarea placeholder="Write your reason..."></textarea>
+            <button type="button">Submit</button>
+        `;
+
+        box.querySelector("button").onclick = async () => {
+            const reason = box.querySelector("textarea").value.trim();
+
+            if (!reason) {
+                alert("Please enter a reason.");
+                return;
+            }
+
+            if (await sendFeedback("dislike", answerText, reason)) {
+                box.remove();
+            }
+        };
+
+        parent.appendChild(box);
+    };
 
     actions.append(copyBtn, likeBtn, dislikeBtn);
-    message.appendChild(actions);
+
+    message.parentElement.appendChild(actions);
 }
 
 
+// ================================
+// SEND FEEDBACK TO SERVER
+// ================================
+
+async function sendFeedback(type, answerText, reason = "") {
+
+    try {
+        const response = await fetch("/api/feedback", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                type: type,
+                response: answerText,
+                reason: reason
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            alert("Feedback send nahi hua: " + (data.error || "Server error"));
+            return false;
+        }
+
+        alert("Feedback sent successfully!");
+        return true;
+
+    } catch (error) {
+        console.error("Feedback error:", error);
+        alert("Feedback send nahi hua. Server check karein.");
+        return false;
+    }
+}
 // ================================
 // ADD MESSAGE
 // ================================
@@ -318,13 +372,15 @@ function addMessage(text, sender, image = null) {
     }
 
     wrapper.appendChild(message);
+    if (sender !== "user") {
+   addActionButtons(message, text);
+}
     messages.appendChild(wrapper);
 
     chatArea.scrollTop = chatArea.scrollHeight;
 
     return message;
 }
-
 
 // ================================
 // RENDER AI ANSWER
@@ -338,8 +394,8 @@ function renderAssistantMessage(message, text) {
     content.innerHTML = renderMarkdown(text);
 
     message.appendChild(content);
-    addActionButtons(message, text);
 }
+
 
 
 // ================================
@@ -580,15 +636,19 @@ userInput.addEventListener("input", function () {
     this.style.height = this.scrollHeight + "px";
 });
 
-
 // ================================
 // CHAT HISTORY
 // ================================
 
-    function renderHistory() {
+function renderHistory() {
     chatHistory.innerHTML = "";
 
-    chats.forEach(chat => {
+    // Pinned chats first
+    const sortedChats = [...chats].sort(
+        (a, b) => Number(!!b.pinned) - Number(!!a.pinned)
+    );
+
+    sortedChats.forEach(chat => {
         const item = document.createElement("div");
         item.className = "history-item";
 
@@ -609,7 +669,7 @@ userInput.addEventListener("input", function () {
         menu.className = "chat-options hidden";
 
         const pin = document.createElement("button");
-        pin.textContent = "📌 Pin Chat";
+        pin.textContent = chat.pinned ? "📌 Unpin Chat" : "📌 Pin Chat";
 
         const share = document.createElement("button");
         share.textContent = "🔗 Share Chat";
@@ -624,7 +684,23 @@ userInput.addEventListener("input", function () {
 
         menuBtn.addEventListener("click", (e) => {
             e.stopPropagation();
+
+            document.querySelectorAll(".chat-options").forEach(m => {
+                if (m !== menu) m.classList.add("hidden");
+            });
+
             menu.classList.toggle("hidden");
+        });
+
+        pin.addEventListener("click", async (e) => {
+            e.stopPropagation();
+
+            chat.pinned = !chat.pinned;
+
+            menu.classList.add("hidden");
+
+            renderHistory();
+            await saveChats();
         });
 
         share.addEventListener("click", async () => {
@@ -635,30 +711,29 @@ userInput.addEventListener("input", function () {
             try {
                 await navigator.clipboard.writeText(text);
                 alert("Chat copied!");
-            } catch {
+            } catch (error) {
                 alert("Chat copy failed.");
             }
+
             menu.classList.add("hidden");
         });
 
-        pin.addEventListener("click", () => {
-            chat.pinned = !chat.pinned;
-            saveChats();
-            renderHistory();
-        });
-
-        del.addEventListener("click", () => {
+        del.addEventListener("click", async () => {
             if (!confirm("Delete this chat?")) return;
 
-            chats = chats.filter(c => String(c.id) !== String(chat.id));
+            chats = chats.filter(
+                c => String(c.id) !== String(chat.id)
+            );
 
-            if (currentChat && String(currentChat.id) === String(chat.id)) {
+            if (currentChat &&
+                String(currentChat.id) === String(chat.id)) {
                 currentChat = null;
                 messages.innerHTML = "";
             }
 
-            renderHistory();
             menu.classList.add("hidden");
+            renderHistory();
+            await saveChats();
         });
 
         chatHistory.appendChild(item);
@@ -670,6 +745,12 @@ userInput.addEventListener("input", function () {
     }
 }
 
+// Close menus when clicking outside
+document.addEventListener("click", () => {
+    document.querySelectorAll(".chat-options").forEach(menu => {
+        menu.classList.add("hidden");
+    });
+});
 
 // ================================
 // SIDEBAR MENU
@@ -695,7 +776,7 @@ shareBtn.addEventListener("click", async () => {
     try {
         await navigator.clipboard.writeText(text);
         alert("Chat copied successfully!");
-    } catch {
+    } catch (error) {
         alert("Chat copy nahi ho payi.");
     }
 });
@@ -822,7 +903,6 @@ async function handleGoogleLogin(response) {
 // ================================
 // CHECK LOGIN AND START APP
 // ================================
-
 async function initializeApp() {
     try {
         const response = await fetch("/api/me", {
@@ -837,26 +917,27 @@ async function initializeApp() {
             messages.innerHTML = "";
             welcomeScreen.style.display = "block";
             renderHistory();
-
+            initializeGoogleLogin();
             return;
         }
 
         const data = await response.json();
 
-        if (data.authenticated === false || data.success === false) {
-            isLoggedIn = false;
+        isLoggedIn = data.loggedIn === true;
+
+        if (!isLoggedIn) {
             chats = [];
             currentChat = null;
             messages.innerHTML = "";
             welcomeScreen.style.display = "block";
             renderHistory();
-
-            return;
         }
 
-        isLoggedIn = true;
         initializeGoogleLogin();
-        await loadChats();
+
+        if (isLoggedIn) {
+            await loadChats();
+        }
 
     } catch (error) {
         console.error("Login check error:", error);
@@ -867,6 +948,7 @@ async function initializeApp() {
         messages.innerHTML = "";
         welcomeScreen.style.display = "block";
         renderHistory();
+        initializeGoogleLogin();
     }
 }
 
@@ -1391,4 +1473,433 @@ resultArea.appendChild(downloadBtn);
     });
 
 
+})();
+// ================================
+// LIKE / DISLIKE FUNCTIONALITY
+// ================================
+
+document.addEventListener("click", async function(e) {
+
+    const likeBtn = e.target.closest(".like-btn");
+    const dislikeBtn = e.target.closest(".dislike-btn");
+
+    if (likeBtn) {
+        const wrapper = likeBtn.closest(".message-wrapper");
+        if (!wrapper) return;
+
+        const response = wrapper.querySelector(".ai-message");
+
+        likeBtn.disabled = true;
+
+        try {
+            const result = await fetch("/api/feedback", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                credentials: "same-origin",
+                body: JSON.stringify({
+                    type: "like",
+                    response: response ? response.innerText : ""
+                })
+            });
+
+            const data = await result.json();
+
+            if (!result.ok) throw new Error(data.error);
+
+            likeBtn.textContent = "✓";
+            alert("Thank you for your feedback!");
+
+        } catch (error) {
+            likeBtn.disabled = false;
+            alert("Feedback send nahi hua: " + error.message);
+        }
+    }
+
+    if (dislikeBtn) {
+        const wrapper = dislikeBtn.closest(".message-wrapper");
+        if (!wrapper) return;
+
+        let box = wrapper.querySelector(".feedback-box");
+
+        if (box) {
+            box.remove();
+            return;
+        }
+
+        box = document.createElement("div");
+        box.className = "feedback-box";
+
+        box.innerHTML = `
+            <p>आपको यह जवाब अच्छा क्यों नहीं लगा?</p>
+            <textarea placeholder="अपना कारण लिखें..."></textarea>
+            <button class="feedback-submit">Submit</button>
+        `;
+
+        wrapper.appendChild(box);
+
+        box.querySelector(".feedback-submit").addEventListener("click", async () => {
+            const reason = box.querySelector("textarea").value.trim();
+
+            if (!reason) {
+                alert("कृपया कारण लिखें।");
+                return;
+            }
+
+            try {
+                const response = wrapper.querySelector(".ai-message");
+
+                const result = await fetch("/api/feedback", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    credentials: "same-origin",
+                    body: JSON.stringify({
+                        type: "dislike",
+                        reason: reason,
+                        response: response ? response.innerText : ""
+                    })
+                });
+
+                const data = await result.json();
+
+                if (!result.ok) throw new Error(data.error);
+
+                box.innerHTML = "Thank you! Feedback sent successfully.";
+
+            } catch (error) {
+                alert("Feedback send nahi hua: " + error.message);
+            }
+        });
+    }
+});
+// LIKE FEEDBACK
+document.addEventListener("click", async function(e) {
+    const like = e.target.closest(".like-btn");
+    if (!like) return;
+
+    const wrapper = like.closest(".message-wrapper");
+    const answer = wrapper.querySelector(".ai-message");
+
+    like.disabled = true;
+
+    try {
+        const res = await fetch("/api/feedback", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            credentials: "same-origin",
+            body: JSON.stringify({
+                type: "like",
+                response: answer ? answer.innerText : ""
+            })
+        });
+
+        if (!res.ok) throw new Error("Email failed");
+
+        like.textContent = "✓";
+        alert("Like feedback sent!");
+
+    } catch (err) {
+        like.disabled = false;
+        alert("Feedback send nahi hua. Server check karein.");
+    }
+});
+
+// DISLIKE FEEDBACK
+document.addEventListener("click", function(e) {
+    const dislike = e.target.closest(".dislike-btn");
+    if (!dislike) return;
+
+    const wrapper = dislike.closest(".message-wrapper");
+
+    let box = wrapper.querySelector(".feedback-box");
+
+    if (box) {
+        box.remove();
+        return;
+    }
+
+    box = document.createElement("div");
+    box.className = "feedback-box";
+    box.style.display = "block";
+
+    box.innerHTML = `
+        <p>आपको जवाब क्यों पसंद नहीं आया?</p>
+        <textarea placeholder="अपना कारण लिखें..."></textarea>
+        <button class="feedback-submit">Submit</button>
+    `;
+
+    wrapper.appendChild(box);
+
+    box.querySelector(".feedback-submit").addEventListener("click", async () => {
+        const reason = box.querySelector("textarea").value.trim();
+
+        if (!reason) {
+            alert("कृपया कारण लिखें।");
+            return;
+        }
+
+        try {
+            const res = await fetch("/api/feedback", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                credentials: "same-origin",
+                body: JSON.stringify({
+                    type: "dislike",
+                    reason: reason,
+                    response: wrapper.querySelector(".ai-message")?.innerText || ""
+                })
+            });
+
+            if (!res.ok) throw new Error("Email failed");
+
+            box.innerHTML = "Feedback sent successfully!";
+
+        } catch (error) {
+            alert("Feedback send nahi hua.");
+        }
+    });
+});
+
+// =====================================
+// VAIBHAV AI - CIRCLE TO SEARCH
+// Browser screen capture requires user permission.
+// Mobile browsers that do not support screen capture can use
+// the screenshot upload fallback.
+// =====================================
+(() => {
+    const circleButton = document.getElementById("circleSearchBtn");
+    if (!circleButton) return;
+
+    let activeStream = null;
+    let selection = null;
+    let drawing = false;
+    let modal = null;
+
+    function stopCapture() {
+        if (activeStream) {
+            activeStream.getTracks().forEach(track => track.stop());
+            activeStream = null;
+        }
+    }
+
+    function closeCircleModal() {
+        stopCapture();
+        if (modal) modal.remove();
+        modal = null;
+    }
+
+    function openCircleModal() {
+        if (!isLoggedIn) {
+            alert("Circle to Search use karne ke liye pehle Google login karein.");
+            return;
+        }
+
+        modal = document.createElement("div");
+        modal.className = "circle-search-modal";
+        modal.innerHTML = `
+          <div class="circle-search-panel">
+            <h2><i class="fa-solid fa-circle-dot"></i> Circle to Search</h2>
+            <p>Screen share allow karein, phir jis area ko search karna hai uske around mouse ya finger se circle banayein.</p>
+            <div class="circle-search-video-wrap">
+              <video class="circle-search-video" autoplay muted playsinline></video>
+              <canvas class="circle-search-draw"></canvas>
+            </div>
+            <p class="circle-search-hint" id="circleSearchHint">
+              Computer: screen/window/tab choose karein. Mobile: agar browser screen sharing support na kare, screenshot upload option use karein.
+            </p>
+            <div class="circle-search-actions">
+              <button type="button" id="circleStartCapture" class="circle-primary">Share Screen</button>
+              <button type="button" id="circleScreenshot">Upload Screenshot</button>
+              <button type="button" id="circleClear">Clear Circle</button>
+              <button type="button" id="circleUseSelection" class="circle-primary" disabled>Search Selected Area</button>
+              <button type="button" id="circleClose">Close</button>
+            </div>
+            <input type="file" id="circleScreenshotInput" accept="image/*" hidden>
+          </div>`;
+        document.body.appendChild(modal);
+
+        const video = modal.querySelector("video");
+        const canvas = modal.querySelector("canvas");
+        const ctx = canvas.getContext("2d");
+        const startBtn = modal.querySelector("#circleStartCapture");
+        const useBtn = modal.querySelector("#circleUseSelection");
+        const hint = modal.querySelector("#circleSearchHint");
+        const screenshotInput = modal.querySelector("#circleScreenshotInput");
+
+        function setCanvasSize() {
+            if (!video.videoWidth || !video.videoHeight) return;
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            canvas.style.width = video.clientWidth + "px";
+            canvas.style.height = video.clientHeight + "px";
+            redraw();
+        }
+
+        function redraw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (!selection) return;
+            ctx.beginPath();
+            ctx.arc(selection.x, selection.y, selection.r, 0, Math.PI * 2);
+            ctx.lineWidth = Math.max(3, canvas.width / 350);
+            ctx.strokeStyle = "#22e58b";
+            ctx.stroke();
+            ctx.fillStyle = "rgba(34,229,139,.12)";
+            ctx.fill();
+        }
+
+        function pointerPosition(event) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: (event.clientX - rect.left) * canvas.width / rect.width,
+                y: (event.clientY - rect.top) * canvas.height / rect.height
+            };
+        }
+
+        canvas.addEventListener("pointerdown", event => {
+            if (!video.videoWidth) return;
+            event.preventDefault();
+            canvas.setPointerCapture(event.pointerId);
+            const p = pointerPosition(event);
+            selection = { x: p.x, y: p.y, r: 1 };
+            drawing = true;
+            useBtn.disabled = true;
+            redraw();
+        });
+        canvas.addEventListener("pointermove", event => {
+            if (!drawing || !selection) return;
+            const p = pointerPosition(event);
+            selection.r = Math.hypot(p.x - selection.x, p.y - selection.y);
+            redraw();
+        });
+        function finishDrawing() {
+            if (!drawing) return;
+            drawing = false;
+            if (selection && selection.r > 12) useBtn.disabled = false;
+        }
+        canvas.addEventListener("pointerup", finishDrawing);
+        canvas.addEventListener("pointercancel", finishDrawing);
+
+        startBtn.addEventListener("click", async () => {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+                hint.textContent = "Is browser mein screen sharing available nahi hai. Screenshot lekar Upload Screenshot par click karein.";
+                return;
+            }
+            try {
+                stopCapture();
+                activeStream = await navigator.mediaDevices.getDisplayMedia({
+                    video: { frameRate: 15 },
+                    audio: false
+                });
+                video.srcObject = activeStream;
+                await video.play();
+                video.addEventListener("loadedmetadata", setCanvasSize, { once: true });
+                setTimeout(setCanvasSize, 250);
+                activeStream.getVideoTracks()[0].addEventListener("ended", () => {
+                    hint.textContent = "Screen sharing band ho gayi. Dobara Share Screen kar sakte hain.";
+                    useBtn.disabled = true;
+                });
+                hint.textContent = "Ab video par jis cheez ko search karna hai uske around circle draw karein.";
+            } catch (error) {
+                hint.textContent = "Screen share start nahi hua: " + (error.message || error);
+            }
+        });
+
+        modal.querySelector("#circleClear").addEventListener("click", () => {
+            selection = null;
+            useBtn.disabled = true;
+            redraw();
+        });
+
+        modal.querySelector("#circleScreenshot").addEventListener("click", () => screenshotInput.click());
+        screenshotInput.addEventListener("change", async () => {
+            const file = screenshotInput.files && screenshotInput.files[0];
+            if (!file) return;
+            if (!file.type.startsWith("image/")) {
+                alert("Please choose an image screenshot.");
+                return;
+            }
+            try {
+                const image = new Image();
+                const url = URL.createObjectURL(file);
+                image.onload = () => {
+                    stopCapture();
+                    video.srcObject = null;
+                    video.removeAttribute("src");
+                    video.load();
+                    video.style.display = "none";
+                    canvas.width = image.naturalWidth;
+                    canvas.height = image.naturalHeight;
+                    canvas.style.width = "100%";
+                    canvas.style.height = "auto";
+                    canvas.style.position = "relative";
+                    canvas.style.display = "block";
+                    canvas.dataset.screenshot = "true";
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(image, 0, 0);
+                    selection = null;
+                    useBtn.disabled = true;
+                    hint.textContent = "Screenshot loaded. Ab image par finger/mouse se circle draw karein.";
+                    URL.revokeObjectURL(url);
+                };
+                image.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    alert("Screenshot open nahi ho paya.");
+                };
+                image.src = url;
+            } catch (error) {
+                alert("Screenshot load error: " + error.message);
+            }
+        });
+
+        useBtn.addEventListener("click", () => {
+            if (!selection) return;
+            const sourceCanvas = document.createElement("canvas");
+            const sourceCtx = sourceCanvas.getContext("2d");
+            if (canvas.dataset.screenshot === "true") {
+                sourceCanvas.width = canvas.width;
+                sourceCanvas.height = canvas.height;
+                sourceCtx.drawImage(canvas, 0, 0);
+            } else {
+                if (!video.videoWidth) return;
+                sourceCanvas.width = video.videoWidth;
+                sourceCanvas.height = video.videoHeight;
+                sourceCtx.drawImage(video, 0, 0, sourceCanvas.width, sourceCanvas.height);
+            }
+
+            const radius = selection.r;
+            const left = Math.max(0, Math.floor(selection.x - radius));
+            const top = Math.max(0, Math.floor(selection.y - radius));
+            const right = Math.min(sourceCanvas.width, Math.ceil(selection.x + radius));
+            const bottom = Math.min(sourceCanvas.height, Math.ceil(selection.y + radius));
+            const side = Math.max(right - left, bottom - top);
+            const crop = document.createElement("canvas");
+            crop.width = Math.min(side, 1600);
+            crop.height = Math.min(side, 1600);
+            const cropCtx = crop.getContext("2d");
+            cropCtx.fillStyle = "#ffffff";
+            cropCtx.fillRect(0, 0, crop.width, crop.height);
+            const scale = crop.width / side;
+            cropCtx.drawImage(sourceCanvas, left, top, right - left, bottom - top,
+                (side - (right - left)) * scale / 2,
+                (side - (bottom - top)) * scale / 2,
+                (right - left) * scale, (bottom - top) * scale);
+
+            const dataUrl = crop.toDataURL("image/jpeg", 0.88);
+            selectedImage = {
+                mimeType: "image/jpeg",
+                data: dataUrl.split(",")[1],
+                preview: dataUrl,
+                name: "circle-search-selection.jpg"
+            };
+            userInput.value = "Is selected screen area ko identify karke explain karein aur relevant information batayein.";
+            closeCircleModal();
+            sendMessage();
+        });
+
+        modal.querySelector("#circleClose").addEventListener("click", closeCircleModal);
+        modal.addEventListener("click", event => {
+            if (event.target === modal) closeCircleModal();
+        });
+    }
+
+    circleButton.addEventListener("click", openCircleModal);
 })();

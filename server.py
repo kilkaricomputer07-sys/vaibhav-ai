@@ -1,4 +1,4 @@
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+﻿from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from http.cookies import SimpleCookie
 
@@ -18,9 +18,9 @@ import base64
 import hmac
 import hashlib
 import secrets
-
 import psycopg
-
+import smtplib
+from email.message import EmailMessage
 
 # =====================================
 # CONFIGURATION
@@ -114,6 +114,18 @@ def get_db_connection():
                 messages JSONB NOT NULL DEFAULT '[]'::jsonb,
                 updated_at TIMESTAMPTZ DEFAULT NOW(),
                 PRIMARY KEY (user_sub, chat_id)
+            )
+        """)
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS vaibhav_devices (
+                id BIGSERIAL PRIMARY KEY,
+                user_sub TEXT,
+                code_hash TEXT UNIQUE,
+                token_hash TEXT UNIQUE,
+                status TEXT NOT NULL DEFAULT 'pending',
+                expires_at TIMESTAMPTZ NOT NULL,
+                created_at TIMESTAMPTZ DEFAULT NOW()
             )
         """)
 
@@ -1111,6 +1123,65 @@ class VAIBHAVHandler(BaseHTTPRequestHandler):
     def do_POST(self):
 
         path = urlparse(self.path).path
+
+        if self.path == "/api/feedback":
+            smtp_stage = "starting"
+
+            try:
+                user = get_logged_in_user(self)
+
+                if not user:
+                    self.send_json({"error": "Login required"}, 401)
+                    return
+
+                length = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(length))
+
+                feedback_type = data.get("type", "")
+                reason = data.get("reason", "")
+                response_text = data.get("response", "")
+
+                if feedback_type not in ["like", "dislike"]:
+                    self.send_json({"error": "Invalid feedback"}, 400)
+                    return
+
+                msg = EmailMessage()
+                msg["Subject"] = f"VAIBHAV AI Feedback: {feedback_type}"
+                msg["From"] = os.environ["FEEDBACK_EMAIL"]
+                msg["To"] = "ddgss4tywrgtrrrr@gmail.com"
+
+                msg.set_content(
+                    f"Feedback: {feedback_type}\n"
+                    f"Reason: {reason}\n"
+                    f"AI Response: {response_text[:3000]}"
+                )
+
+                smtp_stage = "connecting"
+
+                with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as smtp:
+                    smtp_stage = "starting TLS"
+                    smtp.ehlo()
+                    smtp.starttls()
+                    smtp.ehlo()
+
+                    smtp_stage = "logging in"
+                    smtp.login(
+                        os.environ["FEEDBACK_EMAIL"],
+                        os.environ["FEEDBACK_APP_PASSWORD"]
+                    )
+
+                    smtp_stage = "sending email"
+                    smtp.send_message(msg)
+
+                print("FEEDBACK EMAIL SENT")
+                self.send_json({"success": True})
+
+            except Exception as e:
+                print("FEEDBACK ERROR AT:", smtp_stage)
+                print("FEEDBACK ERROR:", repr(e))
+                self.send_json({"error": "Email sending failed"}, 500)
+
+            return
 
         if path == "/login":
             self.handle_google_login()
